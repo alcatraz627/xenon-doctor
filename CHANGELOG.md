@@ -6,6 +6,8 @@ app's update row installs.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-03)
+
 ### Added
 - A standard menu bar while the window is open: Cmd-Q quits, Cmd-H hides,
   Cmd-M minimizes, and copy and paste work in text fields. Cmd-W and Cmd-1 to
