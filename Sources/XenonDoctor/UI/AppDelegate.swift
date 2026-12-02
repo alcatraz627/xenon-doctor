@@ -13,8 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PadProbe.prepare()
         KeyMapper.shared.start()
         statusItem = StatusItemController()
+        AppMenu.install(appName: "Xenon Doctor")
         Trace.log("status item built")
         if let which = openOnLaunch { statusItem?.open(which) }
         if let size = frameOnLaunch { statusItem?.resizeWindow(to: size) }
+    }
+
+    /// Opening the app again, from the Dock or Finder, shows the window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { statusItem?.open("status") }
+        return true
     }
 }

@@ -4,7 +4,7 @@ import AppKit
 /// the same buttons, Tester is the live pad schematic, Controller map is what each
 /// control does per game, Guide is the Stratos Xenon guide.
 /// The menu stays the fast path; this is where a person reads when something is wrong.
-final class DoctorWindow: NSObject, NSTabViewDelegate {
+final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     enum Tab: Int { case status = 0, tester = 1, map = 2, guide = 3 }
 
     /// Every way of reaching a tab lands here, mouse clicks included. The tester and the
@@ -50,9 +50,14 @@ final class DoctorWindow: NSObject, NSTabViewDelegate {
         tabs?.selectTabViewItem(at: tab.rawValue)
         started(tab)
         GuideWindow.center(window!)
-        NSApp.activate(ignoringOtherApps: true)
+        // While the window is open the app is in the Dock and the app switchers.
+        MainActor.assumeIsolated { DockPresence.windowOpened() }
         window?.makeKeyAndOrderFront(nil)
         Trace.log("ordered front; visible=\(window?.isVisible ?? false) frame=\(window?.frame ?? .zero) selected=\(tabs?.selectedTabViewItem?.label ?? "none")")
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated { DockPresence.windowClosed() }
     }
 
     /// Cycles tabs from the keyboard: Ctrl-Tab forward, Ctrl-Shift-Tab back.
@@ -80,6 +85,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate {
         let w = DoctorPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 640),
                             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         w.owner = self
+        w.delegate = self
         w.title = "Xenon Doctor"
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 560, height: 480)
@@ -114,8 +120,8 @@ final class DoctorWindow: NSObject, NSTabViewDelegate {
     }
 }
 
-/// The window itself, so the usual keys work without a main menu: a menu bar app has
-/// no Close item, so Cmd-W would otherwise do nothing.
+/// The window itself, for the keys only it knows: Ctrl-Tab between tabs and Cmd-1 to
+/// Cmd-4. Cmd-W is also here, and in the app menu (AppMenu.swift).
 final class DoctorPanel: NSWindow {
     weak var owner: DoctorWindow?
 
