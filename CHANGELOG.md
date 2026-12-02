@@ -10,6 +10,8 @@ app's update row installs.
 - A standard menu bar while the window is open: Cmd-Q quits, Cmd-H hides,
   Cmd-M minimizes, and copy and paste work in text fields. Cmd-W and Cmd-1 to
   Cmd-4 work as before.
+- "Show in Dock and app switcher" in the menu, a check mark that keeps the app
+  out of both while its windows are open.
 - The app joins the Dock and the app switchers while its window is open, and
   opening the app again shows the window.
 - `AGENTS.md`, the setup guide, and an MIT `LICENSE`.

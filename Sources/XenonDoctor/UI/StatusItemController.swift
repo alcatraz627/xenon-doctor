@@ -178,6 +178,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         addWindowItem("Controller map", key: "m", symbol: "map.fill", action: #selector(showMap))
         addWindowItem("Controller guide", key: "g", symbol: "book.fill", action: #selector(showGuide))
         menu.addItem(.separator())
+        let dock = NSMenuItem(title: "Show in Dock and app switcher", action: #selector(toggleSwitcher), keyEquivalent: "")
+        dock.target = self
+        dock.isEnabled = true
+        dock.state = DockPresence.showsInSwitcher ? .on : .off
+        dock.toolTip = "While a Xenon Doctor window is open. macOS shows the two together."
+        menu.addItem(dock)
         addUpdateItem()
         let quit = NSMenuItem(title: "Quit Xenon Doctor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.isEnabled = true
@@ -253,6 +259,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func showTester() { doctor.show(.tester) }
     @objc private func showMap() { doctor.show(.map) }
     @objc private func checkForUpdates() { updater.check(force: true) }
+    @objc private func toggleSwitcher() { DockPresence.showsInSwitcher.toggle() }
     @objc private func installUpdate() { updater.installAvailable() }
 
     /// A menu row with a green dot that breathes and the one line of text beside it.
