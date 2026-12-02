@@ -89,6 +89,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         w.title = "Xenon Doctor"
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 560, height: 480)
+        MainActor.assumeIsolated { DockPresence.decorate(w) }
         let tv = NSTabView(frame: NSRect(x: 0, y: 0, width: 640, height: 640))
         tv.tabViewType = .topTabsBezelBorder
         tv.autoresizingMask = [.width, .height]
