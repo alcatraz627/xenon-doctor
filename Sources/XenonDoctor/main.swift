@@ -41,6 +41,21 @@ case "--repair":
     print(chain.text)
     exit(chain.allOK ? 0 : 1)
 
+case "--timings":
+    // How long each probe takes, one at a time, so a slow row can be named. Two passes:
+    // the first is a cold process, the second is what the running app pays on each read.
+    for pass in ["first read (cold)", "second read (warm)"] {
+        print(pass)
+        for p in Chain.standard().probes {
+            let start = Date()
+            let s = offMain { p.read() }
+            let secs = String(format: "%5.2fs", Date().timeIntervalSince(start))
+            print("  \(p.link.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)) \(secs)  \(s.detail)")
+        }
+        if pass.hasPrefix("first") { Thread.sleep(forTimeInterval: 3) }
+    }
+    exit(0)
+
 case "--self-test":
     exit(SelfTest.run())
 

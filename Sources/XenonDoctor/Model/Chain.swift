@@ -97,6 +97,15 @@ enum RepairKind: String, CaseIterable {
         }
     }
 
+    /// Said beside the spinner while this repair runs, for the ones known to take long.
+    /// Steam answers a quit with "cancel" and exits 20 to 40 seconds later (docs/process.md).
+    var waitNote: String? {
+        switch self {
+        case .restartSteam: return "can take 40 s"
+        default: return nil
+        }
+    }
+
     /// True for the buttons that open a window elsewhere and leave the person to finish.
     var goesThere: Bool {
         switch self {
@@ -232,7 +241,9 @@ struct Chain {
 
     /// `fresh` waits for any probe still running from an earlier cycle, so every row in
     /// the result is a new reading. Used after a repair; the timer's cycles do not wait.
-    func snapshot(fresh: Bool = false) -> ChainSnapshot {
+    /// `onRow` hears each row as its probe answers, on the probe's thread, so a first load
+    /// can fill in row by row instead of waiting for the slowest one.
+    func snapshot(fresh: Bool = false, onRow: ((LinkState) -> Void)? = nil) -> ChainSnapshot {
         if ProcessInfo.processInfo.environment["XENON_DEMO"] == "playing" { return Chain.demoPlaying }
         if fresh {
             let deadline = Date().addingTimeInterval(Chain.probeTimeout)
@@ -260,6 +271,7 @@ struct Chain {
                 Chain.lastGood[s.link] = s
                 Chain.inFlight.remove(s.link)
                 Chain.lock.unlock()
+                onRow?(s)
                 group.leave()
             }
         }

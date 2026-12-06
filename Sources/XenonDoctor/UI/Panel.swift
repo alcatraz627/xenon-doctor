@@ -4,7 +4,12 @@ import SwiftUI
 /// What the panel, the hover card and Settings show, in one place SwiftUI can watch.
 /// The status item controller writes it after each read of the chain.
 final class XenonModel: ObservableObject {
+    /// The last complete reading. Nil until the first read has every row.
     @Published var snapshot: ChainSnapshot?
+    /// During the first read only: the rows that have answered so far.
+    @Published var arrived: [Link: LinkState] = [:]
+    /// True when a read has run longer than half a second; a quicker one shows nothing.
+    @Published var checking = false
     @Published var busy: RepairKind?
     @Published var update: Updater.State = .idle
     @Published var lastUpdateCheck: Date?
@@ -122,6 +127,9 @@ struct LinkIcon: View {
 struct PanelView: View {
     @ObservedObject var model: XenonModel
     @ObservedObject var prefs = Prefs.shared
+    /// What the pointer is over, said in the footer line. macOS shows no tooltips in a
+    /// non-activating panel, so this line is the panel's tooltip.
+    @State private var hint = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -131,6 +139,7 @@ struct PanelView: View {
             if let u = updateRow { Divider().padding(.horizontal, 12); u }
             Divider().padding(.horizontal, 12)
             footer
+            hintLine
         }
         .frame(width: 340)
         .background(VisualEffect(material: .popover, cornerRadius: 14))
@@ -147,9 +156,17 @@ struct PanelView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Xenon Doctor").font(.system(size: prefs.size(14), weight: .bold))
-                Text(snap?.severity.word ?? "checking")
-                    .font(.system(size: prefs.size(12), weight: .semibold))
-                    .foregroundStyle(snap.map { $0.severity.swiftColor } ?? .secondary)
+                if let snap {
+                    Text(snap.severity.word)
+                        .font(.system(size: prefs.size(12), weight: .semibold))
+                        .foregroundStyle(snap.severity.swiftColor)
+                } else {
+                    // No state word until every row has answered: a half-read chain is not "all fine".
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini)
+                        Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                }
             }
             Spacer()
             Button(action: model.onSettings) {
@@ -158,15 +175,18 @@ struct PanelView: View {
             .buttonStyle(.borderless)
             // The panel opens with no control picked; a ring on the gear reads as a selection.
             .focusable(false)
-            .help("Settings (Cmd-,)")
+            .hoverHint("Settings (Cmd-,)", $hint)
             .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
     }
 
+    /// The rows the panel shows: every non-game link, plus a game while it is in play.
+    /// Before the first complete read, the rows that have answered and a skeleton for each
+    /// shared link still out (a game only appears once its probe says it is in play).
     @ViewBuilder private var rows: some View {
-        if let snap {
-            VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 7) {
+            if let snap {
                 ForEach(snap.links, id: \.link) { s in row(s) }
                 if snap.playing {
                     HStack(spacing: 8) {
@@ -174,13 +194,13 @@ struct PanelView: View {
                         Text(ChainSnapshot.playingLine).font(.system(size: prefs.size(13), weight: .semibold))
                     }
                 }
+            } else {
+                ForEach(Link.allCases.filter { !$0.isGame || model.arrived[$0]?.inPlay == true }, id: \.self) { link in
+                    if let s = model.arrived[link] { row(s) } else { SkeletonRow(link: link, size: prefs.size(12)) }
+                }
             }
-            .padding(.horizontal, 14)
-        } else {
-            Text("Reading Bluetooth, the pad, Steam and the games…")
-                .font(.system(size: prefs.size(12))).foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
         }
+        .padding(.horizontal, 14)
     }
 
     private func row(_ s: LinkState) -> some View {
@@ -191,18 +211,25 @@ struct PanelView: View {
                 Text(s.detail).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .help(s.hint ?? "")
+            .hoverHint(s.detail, $hint)
             if let r = s.repair {
                 let working = model.busy == r
-                Button {
-                    model.onRepair(r)
-                } label: {
-                    Label(working ? "\(r.title), working…" : r.title,
-                          systemImage: working ? "hourglass" : (r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill"))
-                        .font(.system(size: prefs.size(12), weight: .medium))
+                HStack(spacing: 6) {
+                    Button {
+                        model.onRepair(r)
+                    } label: {
+                        Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
+                            .font(.system(size: prefs.size(12), weight: .medium))
+                    }
+                    .controlSize(.small)
+                    .disabled(model.busy != nil)
+                    .hoverHint(r.goesThere ? "Opens where you finish this yourself" : "Fixes this row, then reads every row again", $hint)
+                    if working {
+                        ProgressView().controlSize(.mini)
+                        Text(r.waitNote.map { "Working, \($0)" } ?? "Working")
+                            .font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
+                    }
                 }
-                .controlSize(.small)
-                .disabled(model.busy != nil)
                 .padding(.leading, 27)
             }
             if let h = s.menuHint {
@@ -238,7 +265,7 @@ struct PanelView: View {
                     Image(systemName: a.symbol).font(.system(size: 13)).frame(width: 30, height: 24)
                 }
                 .buttonStyle(.borderless)
-                .help("\(a.title) (Cmd-\(prefs.key(a).uppercased()))")
+                .hoverHint("\(a.title) (Cmd-\(prefs.key(a).uppercased()))", $hint)
                 .accessibilityLabel(a.title)
             }
             Spacer()
@@ -246,10 +273,72 @@ struct PanelView: View {
                 Image(systemName: "power").font(.system(size: 13)).frame(width: 30, height: 24)
             }
             .buttonStyle(.borderless)
-            .help("Quit Xenon Doctor (Cmd-Q)")
+            .hoverHint("Quit Xenon Doctor (Cmd-Q)", $hint)
             .accessibilityLabel("Quit Xenon Doctor")
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
+        .padding(.horizontal, 8).padding(.top, 6)
+    }
+
+    /// The panel's tooltip line. With nothing under the pointer it says when the rows were
+    /// read, so the line is never empty and never stale.
+    private var hintLine: some View {
+        Text(hint.isEmpty ? restingHint : hint)
+            .font(.system(size: prefs.size(11)))
+            .foregroundStyle(hint.isEmpty ? .tertiary : .secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 2)
+            .animation(.easeOut(duration: 0.12), value: hint)
+    }
+
+    private var restingHint: String {
+        if model.snapshot == nil {
+            let waiting = Link.allCases.filter { !$0.isGame && model.arrived[$0] == nil }.map(\.title)
+            return waiting.isEmpty ? "Checking" : "Waiting on " + waiting.joined(separator: ", ")
+        }
+        if model.checking { return "Checking" }
+        return model.snapshot.map { "Checked \(Ago.text($0.takenAt))" } ?? ""
+    }
+}
+
+/// A row whose probe has not answered yet: the known icon and title, and a bar where
+/// the detail will go. The bar pulses unless the Mac asks for reduced motion.
+struct SkeletonRow: View {
+    let link: Link
+    let size: CGFloat
+    @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: link.symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(.quaternary)
+                .frame(width: size + 7)
+            Text(link.title).font(.system(size: size + 1, weight: .semibold)).foregroundStyle(.secondary)
+            RoundedRectangle(cornerRadius: 4)
+                .fill(.quaternary)
+                .frame(width: link == .pad ? 150 : 110, height: size - 2)
+                .opacity(dim ? 0.4 : 1)
+            Spacer(minLength: 0)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(link.title), checking")
+    }
+}
+
+extension View {
+    /// Says `text` in a panel's hint line while the pointer is over this view, and clears
+    /// it on leaving. The panel form of a tooltip.
+    func hoverHint(_ text: String, _ hint: Binding<String>) -> some View {
+        onHover { inside in
+            if inside { hint.wrappedValue = text } else if hint.wrappedValue == text { hint.wrappedValue = "" }
+        }
     }
 }
 
@@ -265,9 +354,14 @@ struct HoverCard: View {
                 Image(systemName: "gamecontroller.fill")
                     .foregroundStyle(snap.map { Color(nsColor: $0.severity.color) } ?? .secondary)
                 Text("Xenon Doctor").font(.system(size: prefs.size(12), weight: .bold))
-                Text(snap?.severity.word ?? "checking")
-                    .font(.system(size: prefs.size(12), weight: .semibold))
-                    .foregroundStyle(snap.map { $0.severity.swiftColor } ?? .secondary)
+                if let snap {
+                    Text(snap.severity.word)
+                        .font(.system(size: prefs.size(12), weight: .semibold))
+                        .foregroundStyle(snap.severity.swiftColor)
+                } else {
+                    ProgressView().controlSize(.mini)
+                    Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                }
             }
             if let w = snap?.worst {
                 HStack(spacing: 6) {

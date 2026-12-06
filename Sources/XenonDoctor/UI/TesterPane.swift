@@ -7,7 +7,7 @@ import GameController
 /// Polls the pad thirty times a second while the tab is on screen and stops when it is not.
 final class TesterPane: NSView {
     private let scene = ControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
-    private let warning = NSTextField(labelWithString: "Reading the pad…")
+    private let warning = NSTextField(labelWithString: "Reading the pad")
     private let card = NSStackView()
     private let cardTitle = NSTextField(labelWithString: "")
     private let cardGrid = NSGridView()
@@ -158,7 +158,7 @@ final class TesterPane: NSView {
             } else if readings.battery > 0 {
                 rows.append(("Battery", "\(Int(readings.battery * 100))%"))
             } else {
-                rows.append(("Battery", "reading…"))
+                rows.append(("Battery", "reading"))
             }
         } else {
             rows.append(("Address", "not one of the registered pads"))

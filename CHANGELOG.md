@@ -3,6 +3,25 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## 0.5.1 (2026-12-06)
+
+### Fixed
+- The Status tab no longer waits 2.5 seconds on every read when no pad is on. That
+  wait was for a freshly started app; it now applies only in its first seconds, so a
+  read takes about 0.3 seconds.
+- The panel's tooltips never showed, because macOS hides tooltips in a menu bar
+  panel. A line at the foot of the panel now says what the pointer is over, and when
+  the rows were read the rest of the time.
+
+### Changed
+- The first read fills the rows in as each one answers. Rows still out show a grey
+  bar, the footer names what it is waiting on, and no state word shows until every
+  row is in.
+- A fix in progress shows a spinner and "Working" beside its button; restarting
+  Steam says it can take 40 seconds.
+- The row icons, the Updates page and the Keyboard page have tooltips.
+- `--timings` prints how long each check takes, cold and warm.
+
 ## 0.5.0 (2026-12-06)
 
 ### Added

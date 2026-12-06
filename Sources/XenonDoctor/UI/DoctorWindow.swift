@@ -42,8 +42,8 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         GuideWindow.center(w)
     }
 
-    func update(_ snap: ChainSnapshot?, busy: RepairKind?) {
-        status.update(snap, busy: busy)
+    func update(_ snap: ChainSnapshot?, busy: RepairKind?, arrived: [Link: LinkState] = [:], checking: Bool = false) {
+        status.update(snap, busy: busy, arrived: arrived, checking: checking)
     }
 
     func show(_ tab: Tab) {
@@ -169,7 +169,8 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     }
 
     /// The Status tab alone at a given size, drawn from a snapshot, for `--snapshot`.
-    static func statusView(_ snap: ChainSnapshot?, size: NSSize) -> NSView {
+    static func statusView(_ snap: ChainSnapshot?, size: NSSize, busy: RepairKind? = nil,
+                           arrived: [Link: LinkState] = [:], checking: Bool = false) -> NSView {
         let pane = StatusPane()
         let tv = NSTabView(frame: NSRect(origin: .zero, size: size))
         tv.tabViewType = .noTabsNoBorder
@@ -179,7 +180,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         tv.addTabViewItem(item)
         let root = content(tabs: tv, owner: nil)
         root.frame = NSRect(origin: .zero, size: size)
-        pane.update(snap, busy: nil)
+        pane.update(snap, busy: busy, arrived: arrived, checking: checking)
         root.layoutSubtreeIfNeeded()
         objc_setAssociatedObject(root, &statusKey, pane, .OBJC_ASSOCIATION_RETAIN)
         return root
@@ -271,18 +272,25 @@ final class StatusPane {
         return h
     }
 
-    func update(_ snap: ChainSnapshot?, busy: RepairKind?) {
-        Trace.log("status update: built=\(built) snap=\(snap != nil)")
+    /// Draws the tab. Before the first complete read (`snap` nil) every row whose probe has
+    /// answered (`arrived`) shows for real and the rest are skeletons: the icon and title
+    /// are known up front, only the detail is not. No state word shows until every row is
+    /// in, so a half-read chain never says "all fine". `checking` means a later read has
+    /// run past half a second; the rows stay and only the footer says so.
+    func update(_ snap: ChainSnapshot?, busy: RepairKind?, arrived: [Link: LinkState] = [:], checking: Bool = false) {
+        Trace.log("status update: built=\(built) snap=\(snap != nil) arrived=\(arrived.count)")
         guard built else { return }
         for v in stack.arrangedSubviews { stack.removeArrangedSubview(v); v.removeFromSuperview() }
-        Trace.log("status update: cleared")
+        let loading = snap == nil
 
         // Header: the same glyph as the menu bar, the app name, the one state word.
         let sev = snap?.severity ?? .fine
-        let glyphCfg = NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold).applying(.init(paletteColors: [snap == nil ? .secondaryLabelColor : sev.color]))
+        let glyphCfg = NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold).applying(.init(paletteColors: [loading ? .tertiaryLabelColor : sev.color]))
         let glyph = NSImageView(image: NSImage(systemSymbolName: "gamecontroller.fill", accessibilityDescription: nil)!.withSymbolConfiguration(glyphCfg)!)
         let name = label("Xenon Doctor", size: 20, weight: .bold)
-        let word = label(snap == nil ? "checking" : sev.word, size: 14, weight: .semibold, color: snap == nil ? .secondaryLabelColor : sev.textColor)
+        let word: NSView = loading
+            ? row([StatusPane.spinner(), label("Checking", size: 14, weight: .semibold, color: .secondaryLabelColor)], spacing: 6)
+            : label(sev.word, size: 14, weight: .semibold, color: sev.textColor)
         let titles = NSStackView(views: [name, word])
         titles.orientation = .vertical
         titles.alignment = .leading
@@ -295,7 +303,6 @@ final class StatusPane {
         stack.setCustomSpacing(18, after: header)
         Trace.log("status update: header added")
 
-        guard let snap = snap else { return }
         // The rows sit on one solid card over the translucent backdrop (layered, not blanket).
         let card = NSStackView()
         card.orientation = .vertical
@@ -312,8 +319,13 @@ final class StatusPane {
         box.contentView = card
         stack.addArrangedSubview(box)
         box.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -52).isActive = true
-        for s in snap.links {
-            Trace.log("status update: row \(s.link)")
+        for link in Link.allCases {
+            guard let s = loading ? arrived[link] : snap?.state(link) else {
+                let sk = skeletonRow(link)
+                card.addArrangedSubview(sk)
+                card.setCustomSpacing(14, after: sk)
+                continue
+            }
             let icon = StatusPane.icon(for: s)
             let title = label(s.link.title, weight: .semibold)
             let detail = label(s.detail, color: .secondaryLabelColor)
@@ -322,16 +334,22 @@ final class StatusPane {
             card.setCustomSpacing(4, after: head)
             if let r = s.repair {
                 let working = busy == r
-                let b = NSButton(title: working ? "\(r.title), working…" : r.title, target: self, action: #selector(tap(_:)))
+                let b = NSButton(title: r.title, target: self, action: #selector(tap(_:)))
                 b.bezelStyle = .rounded
                 b.controlSize = .regular
-                b.isEnabled = !working && busy == nil
+                b.isEnabled = busy == nil
                 b.identifier = NSUserInterfaceItemIdentifier(r.rawValue)
                 if let img = NSImage(systemSymbolName: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill", accessibilityDescription: nil) {
                     b.image = img
                     b.imagePosition = .imageLeading
                 }
-                let br = row([b], indent: 26)
+                if !b.isEnabled { b.toolTip = working ? "Running now" : "Wait for the other fix to finish" }
+                var parts: [NSView] = [b]
+                if working {
+                    let note = r.waitNote.map { "Working, \($0)" } ?? "Working"
+                    parts += [StatusPane.spinner(), label(note, size: 12, color: .secondaryLabelColor)]
+                }
+                let br = row(parts, indent: 26)
                 card.addArrangedSubview(br)
                 card.setCustomSpacing(4, after: br)
             }
@@ -345,7 +363,7 @@ final class StatusPane {
         }
         stack.setCustomSpacing(14, after: box)
 
-        if snap.playing {
+        if snap?.playing == true {
             // The fifth row, only while the game is up: a breathing green dot and the line.
             let dot = NSImageView(image: StatusPane.dot(.systemGreen, size: 14))
             dot.wantsLayer = true
@@ -362,13 +380,22 @@ final class StatusPane {
             stack.setCustomSpacing(14, after: egg)
         }
 
+        // Footer: when the rows were read, or what the read is still waiting on.
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        let foot = label("Checked \(Ago.text(snap.takenAt))  ·  Xenon Doctor \(version)", size: 11, color: .tertiaryLabelColor)
-        foot.toolTip = "Rows read \(Ago.absolute(snap.takenAt))"
-        let check = NSButton(title: "Check now", target: self, action: #selector(checkNow))
-        check.bezelStyle = .rounded
-        check.controlSize = .small
-        let footer = row([foot, check], spacing: 12)
+        let footer: NSStackView
+        if let snap, !checking {
+            let foot = label("Checked \(Ago.text(snap.takenAt))  ·  Xenon Doctor \(version)", size: 11, color: .tertiaryLabelColor)
+            foot.toolTip = "Rows read \(Ago.absolute(snap.takenAt))"
+            let check = NSButton(title: "Check now", target: self, action: #selector(checkNow))
+            check.bezelStyle = .rounded
+            check.controlSize = .small
+            check.toolTip = "Read every row again"
+            footer = row([foot, check], spacing: 12)
+        } else {
+            let waiting = Link.allCases.filter { arrived[$0] == nil }.map(\.title)
+            let what = !loading || waiting.isEmpty ? "Checking" : "Waiting on " + waiting.joined(separator: ", ")
+            footer = row([StatusPane.spinner(), label(what, size: 11, color: .secondaryLabelColor)], spacing: 6)
+        }
         stack.setCustomSpacing(10, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(footer)
         DispatchQueue.main.async { [self] in
@@ -383,6 +410,50 @@ final class StatusPane {
 
     @objc private func checkNow() { onCheckNow?() }
 
+    /// A row whose probe has not answered yet: the icon and title, which are known, and a
+    /// bar where the detail will be. The bar pulses unless the Mac asks for less motion.
+    private func skeletonRow(_ link: Link) -> NSView {
+        let cfg = NSImage.SymbolConfiguration(pointSize: Prefs.shared.size(13), weight: .semibold)
+            .applying(.init(paletteColors: [.quaternaryLabelColor]))
+        let icon = NSImageView(image: NSImage(systemSymbolName: link.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) ?? NSImage())
+        icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        let title = label(link.title, weight: .semibold, color: .secondaryLabelColor)
+        let bar = NSView()
+        bar.wantsLayer = true
+        bar.layer?.cornerRadius = 4
+        bar.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            bar.widthAnchor.constraint(equalToConstant: link == .pad ? 210 : 150),
+            bar.heightAnchor.constraint(equalToConstant: Prefs.shared.size(10)),
+        ])
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            pulse.fromValue = 1.0
+            pulse.toValue = 0.4
+            pulse.duration = 0.8
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            bar.layer?.add(pulse, forKey: "pulse")
+        }
+        let h = row([icon, title, bar])
+        h.alignment = .centerY
+        h.setAccessibilityElement(true)
+        h.setAccessibilityLabel("\(link.title), checking")
+        return h
+    }
+
+    /// The small system spinner, already turning.
+    static func spinner() -> NSProgressIndicator {
+        let p = NSProgressIndicator()
+        p.style = .spinning
+        p.controlSize = .small
+        p.isIndeterminate = true
+        p.startAnimation(nil)
+        p.setAccessibilityLabel("Checking")
+        return p
+    }
+
     /// The row's symbol, tinted by its state, with the state as its spoken name.
     static func icon(for s: LinkState) -> NSImageView {
         let cfg = NSImage.SymbolConfiguration(pointSize: Prefs.shared.size(13), weight: .semibold)
@@ -391,6 +462,8 @@ final class StatusPane {
             .withSymbolConfiguration(cfg) ?? NSImage()
         let v = NSImageView(image: img)
         v.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        // The colour is the state; the tooltip says it in words.
+        v.toolTip = s.ok ? (s.idle ? "Fine, nothing running" : "Fine") : (s.severity == .fixable ? "One click fixes this" : "Needs you")
         return v
     }
 

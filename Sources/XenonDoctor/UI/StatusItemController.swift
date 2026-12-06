@@ -62,7 +62,7 @@ final class StatusItemController: NSObject {
         // Text size changes redraw the Status tab, which is AppKit and does not watch Prefs.
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            self.doctor.update(self.model.snapshot, busy: self.model.busy)
+            self.redrawWindow()
         }
 
         paintGlyph(nil)
@@ -92,18 +92,48 @@ final class StatusItemController: NSObject {
         timer = t
     }
 
+    private var reading = false
+
+    /// Reads the chain once. The first read streams each row in as its probe answers;
+    /// later reads keep the rows on screen and only show "Checking" if they run past
+    /// half a second, because a quicker wait needs no sign at all.
     func refresh() {
-        guard !busy else { return }
+        guard !busy, !reading else { return }
+        reading = true
+        let firstLoad = model.snapshot == nil
+        let slow = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.model.checking = true
+            self.redrawWindow()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: slow)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let snap = Chain.standard().snapshot()
-            DispatchQueue.main.async { self?.apply(snap) }
+            let snap = Chain.standard().snapshot(onRow: firstLoad ? { s in
+                DispatchQueue.main.async {
+                    guard let self, self.model.snapshot == nil else { return }
+                    self.model.arrived[s.link] = s
+                    self.redrawWindow()
+                }
+            } : nil)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                slow.cancel()
+                self.reading = false
+                self.model.checking = false
+                self.apply(snap)
+            }
         }
     }
 
     private func apply(_ snap: ChainSnapshot) {
         model.snapshot = snap
+        model.arrived = [:]
         paintGlyph(snap)
-        doctor.update(snap, busy: model.busy)
+        redrawWindow()
+    }
+
+    private func redrawWindow() {
+        doctor.update(model.snapshot, busy: model.busy, arrived: model.arrived, checking: model.checking)
     }
 
     // MARK: glyph
@@ -212,7 +242,7 @@ final class StatusItemController: NSObject {
         guard !busy else { return }
         busy = true
         model.busy = kind
-        doctor.update(model.snapshot, busy: kind)
+        redrawWindow()
         // The chain is read again after the repair and shown as is; a repair never paints
         // its own row green.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in

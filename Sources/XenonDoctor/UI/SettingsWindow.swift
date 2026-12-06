@@ -211,6 +211,7 @@ struct AppearancePage: View {
                     ForEach(Prefs.Look.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .help("System follows the Mac's light or dark setting")
                 Picker("Text size", selection: $prefs.textSize) {
                     ForEach(Prefs.TextSize.allCases) { Text($0.title).tag($0) }
                 }
@@ -237,7 +238,7 @@ struct UpdatesPage: View {
                     ForEach(Prefs.Channel.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .help("Beta also offers pre-releases.")
+                .help("Beta also offers pre-releases")
                 LabeledContent("Last checked") {
                     if let d = model.lastUpdateCheck {
                         Text(Ago.text(d)).help(Ago.absolute(d))
@@ -246,15 +247,22 @@ struct UpdatesPage: View {
                     }
                 }
                 LabeledContent("Checks", value: "daily at 3 PM")
-                LabeledContent("State") { Text(stateText).foregroundStyle(.secondary) }
+                LabeledContent("State") {
+                    HStack(spacing: 5) {
+                        if model.update == .checking || model.update == .downloading { ProgressView().controlSize(.mini) }
+                        Text(stateText).foregroundStyle(.secondary)
+                    }
+                }
                 HStack {
                     Spacer()
                     if case .available(let r) = model.update {
                         Button("Update to \(r.tag) and relaunch", action: model.onInstallUpdate)
                             .buttonStyle(.borderedProminent)
+                            .help("Downloads it, swaps the app in place and reopens it")
                     }
                     Button("Check now", action: model.onCheckUpdates)
                         .disabled(model.update == .checking || model.update == .downloading)
+                        .help(model.update == .downloading ? "Wait for the download to finish" : "Ask GitHub for a newer version")
                 }
             } header: {
                 Label("Updates", systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
@@ -300,6 +308,7 @@ struct KeyboardPage: View {
                                 .frame(width: 34)
                                 .multilineTextAlignment(.center)
                                 .onSubmit { save(a) }
+                                .help("Type one letter or digit")
                         }
                     } label: {
                         Label(a.title, systemImage: a.symbol)
@@ -310,6 +319,7 @@ struct KeyboardPage: View {
                     Text("Works while the panel is open.").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Reset to defaults") { prefs.resetKeys(); drafts = [:]; problem = nil }
+                        .help("Back to Cmd-O, Cmd-T, Cmd-M and Cmd-G")
                 }
             } header: {
                 Label("Panel shortcuts, changeable", systemImage: "keyboard.fill").foregroundStyle(.orange)

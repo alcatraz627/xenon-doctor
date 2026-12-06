@@ -8,24 +8,39 @@ import SwiftUI
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let states: [(String, ChainSnapshot)] = [
-            ("fixable", Chain.demoFixable),
-            ("needsyou", Chain.demoNeedsYou),
-            ("playing", Chain.demoPlaying),
+        // The first read in progress: Bluetooth and Steam have answered, the pad has not.
+        let arrived: [Link: LinkState] = [
+            .radio: Chain.demoFixable.state(.radio)!,
+            .steam: Chain.demoFixable.state(.steam)!,
+            .game: Chain.demoFixable.state(.game)!,
+        ]
+        struct State { let name: String; let snap: ChainSnapshot?; var arrived: [Link: LinkState] = [:]; var checking = false; var busy: RepairKind? = nil }
+        let states: [State] = [
+            State(name: "fixable", snap: Chain.demoFixable),
+            State(name: "needsyou", snap: Chain.demoNeedsYou),
+            State(name: "playing", snap: Chain.demoPlaying),
+            State(name: "loading", snap: nil, arrived: arrived),
+            State(name: "checking", snap: Chain.demoFixable, checking: true),
+            State(name: "working", snap: Chain.demoFixable, busy: .reconnectPad),
         ]
         var written = 0
         var failed: [String] = []
         for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             NSApp.appearance = NSAppearance(named: look)
-            for (stateName, snap) in states {
+            for st in states {
+                let stateName = st.name
                 let model = XenonModel()
-                model.snapshot = snap
+                model.snapshot = st.snap
+                model.arrived = st.arrived
+                model.checking = st.checking
+                model.busy = st.busy
                 model.update = .upToDate
                 model.lastUpdateCheck = Date().addingTimeInterval(-7200)
                 let jobs: [(String, NSView)] = [
                     ("panel", host(PanelView(model: model))),
                     ("hover", host(HoverCard(model: model))),
-                    ("status", DoctorWindow.statusView(snap, size: NSSize(width: 640, height: 640))),
+                    ("status", DoctorWindow.statusView(st.snap, size: NSSize(width: 640, height: 640),
+                                                       busy: st.busy, arrived: st.arrived, checking: st.checking)),
                 ]
                 for (surface, view) in jobs {
                     let file = dir.appendingPathComponent("\(surface)-\(stateName)-\(name).png")

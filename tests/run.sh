@@ -28,7 +28,7 @@ echo "-- snapshots"
 SNAP="${TMPDIR:-/tmp}/xenon-snapshots"
 if "${BIN}" --snapshot "${SNAP}"; then
     n=$(find "${SNAP}" -name '*.png' -size +2k | wc -l | tr -d ' ')
-    if [[ "${n}" -ge 26 ]]; then ok "${n} snapshots in ${SNAP}"; else fail "only ${n} snapshots drawn"; fi
+    if [[ "${n}" -ge 44 ]]; then ok "${n} snapshots in ${SNAP}"; else fail "only ${n} snapshots drawn"; fi
 else
     fail "snapshot"
 fi

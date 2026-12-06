@@ -39,6 +39,9 @@ struct PadProbe: Probe {
     /// main run loop, and starting discovery from a worker thread left the list empty on
     /// the main thread while a worker saw the pad, which is how the two tabs disagreed.
     static func prepare() {
+        listeningLock.lock()
+        if listeningSince == nil { listeningSince = Date() }
+        listeningLock.unlock()
         PadBattery.shared.start()
         // No wireless discovery scan: a paired pad reaches GameController on its own, and
         // an inquiry scan degrades every Bluetooth link while it runs, which read as input
@@ -73,17 +76,32 @@ struct PadProbe: Probe {
         return nil
     }
 
+    /// When the listeners started. Only the first seconds after it need a wait: once the
+    /// listeners have run that long, an empty list means no pad, not a list still filling.
+    private static var listeningSince: Date?
+    private static let listeningLock = NSLock()
+
+    /// How much of a warm-up window is still left, from now.
+    static func warmupLeft(_ window: TimeInterval, now: Date = Date()) -> TimeInterval {
+        listeningLock.lock(); defer { listeningLock.unlock() }
+        guard let since = listeningSince else { return window }
+        return max(0, window - now.timeIntervalSince(since))
+    }
+
     /// The pads attached at the HID layer and the controllers GameController lists. A cold
-    /// process (the --status command) is given a moment for both to fill.
+    /// process (the --status command, or the app's first read) is given a moment for both
+    /// to fill; a process that has been listening longer answers at once. Before this, a
+    /// Mac with no pad on waited the full 2.5 s on every read, which was the Status tab's wait.
     static func attachedNow(wait: TimeInterval = 2.5) -> (pads: [KnownPad], any: Bool, gc: [GCController]) {
-        let deadline = Date().addingTimeInterval(wait)
+        let deadline = Date().addingTimeInterval(warmupLeft(wait))
         while Date() < deadline {
             if PadBattery.shared.anyAttached || !GCController.controllers().isEmpty { break }
             Thread.sleep(forTimeInterval: 0.2)
         }
         // The game controller layer can trail the HID layer by several seconds on a cold
-        // process; give it that long before calling the pad unread.
-        let gcDeadline = Date().addingTimeInterval(wait * 2)
+        // process; give it that long before calling the pad unread. In a warm app the
+        // GameController connect notification re-reads the row when it catches up.
+        let gcDeadline = Date().addingTimeInterval(warmupLeft(wait * 2))
         while PadBattery.shared.anyAttached && GCController.controllers().isEmpty && Date() < gcDeadline {
             Thread.sleep(forTimeInterval: 0.25)
         }
