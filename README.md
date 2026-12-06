@@ -28,7 +28,7 @@ Each game row probes the path that game reads the pad through, so green means th
 
 Two Stratos Xenon pads, two MacBooks, one game. The pads worked some evenings and not others. A pad would blink and drop, or Steam would show it connected while the game saw a keyboard, and every bad evening ended in restarting Bluetooth, Steam, the game, or the Mac. One evening it ended with the power button.
 
-Xenon Doctor watches the links a play session depends on: the Bluetooth radio, the pad, Steam, and one row per game. Each game row probes the path that game reads the pad through (Stardew through SDL, Factorio through Apple's GameController layer, Undertale through key presses Xenon Doctor makes for it), so a green row means the game can see the pad, not just that macOS can. Each row in its menu is green, yellow with one button, or red with one sentence saying what to press, and every button reads the whole chain again before any row goes green. Its window has three tabs: the same rows with their full text and buttons, a button tester that draws the pad and ticks off each control, and the guide for this exact pad model. It writes the Steam settings that keep Steam Input out of the games, because letting Steam handle these pads is what produced the keyboard mapping and the freeze, reads the pad's battery from the pad's own report, and updates itself from this repository's releases.
+Xenon Doctor watches the links a play session depends on: the Bluetooth radio, the pad, Steam, and one row per game. Each game row probes the path that game reads the pad through (Stardew through SDL, Factorio through Apple's GameController layer, Undertale through key presses Xenon Doctor makes for it), so a green row means the game can see the pad, not just that macOS can. Each row in its panel is green, yellow with one button, or red with one sentence saying what to press, and every button reads the whole chain again before any row goes green. Its window has four tabs: the same rows with their full text and buttons, a button tester that draws the pad and ticks off each control, a map of what each control does in each game, and the guide for this exact pad model. It writes the Steam settings that keep Steam Input out of the games, because letting Steam handle these pads is what produced the keyboard mapping and the freeze, reads the pad's battery from the pad's own report, and updates itself from this repository's releases.
 
 It is built for one household and one pad model, on purpose. The pads are identified by pencil mark and Bluetooth address in a small registry file, so a third pad of the same model is one line, and nothing in it is generic.
 
@@ -38,7 +38,7 @@ Install from the zip on the Mac that will play:
 
 1. Unzip `XenonDoctor-<version>.zip` and drag `XenonDoctor.app` into Applications.
 2. Right-click the app, choose Open, then Open again. This is needed once because the app is signed ad hoc, not notarized.
-3. Click the controller icon in the menu bar. Click any yellow row's button. Follow any red row's sentence.
+3. Click the controller icon in the menu bar to open the panel. Click any yellow row's button. Follow any red row's sentence. Hover the icon for a one-line summary.
 
 Build it yourself, with Command Line Tools only:
 
@@ -50,16 +50,19 @@ cd xenon-doctor
 ./release.sh                                # the zip to carry to the other Mac
 ```
 
-Command modes, useful from a terminal when the menu is not enough:
+Command modes, useful from a terminal when the panel is not enough:
 
 ```bash
 XenonDoctor --status          # every row as text
 XenonDoctor --repair K        # one repair, then the whole chain again (--help lists the kinds)
 XenonDoctor --check-update    # compare this build with the latest GitHub release
 XenonDoctor --update          # install the latest release over this app and exit
+XenonDoctor --snapshot DIR    # draw every surface to PNGs, light and dark, touching nothing else
 ```
 
-Later installs never need the right-click step: the menu's update row downloads the new zip, swaps the app in place, and relaunches it.
+Before calling a change done, run `tests/run.sh`: the self-test, the snapshots, and a live launch that leaves launchd and Steam alone.
+
+Later installs never need the right-click step: the panel's update row downloads the new zip, swaps the app in place, and relaunches it.
 
 ## Documentation
 

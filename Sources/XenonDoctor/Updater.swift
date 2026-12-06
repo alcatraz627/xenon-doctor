@@ -32,7 +32,8 @@ final class Updater {
     private static let lastCheckKey = "lastUpdateCheck"
     static let dailyHour = 15
 
-    private var lastCheck: Date? {
+    /// When GitHub was last asked, for the Updates page.
+    private(set) var lastCheck: Date? {
         get { UserDefaults.standard.object(forKey: Updater.lastCheckKey) as? Date }
         set { UserDefaults.standard.set(newValue, forKey: Updater.lastCheckKey) }
     }
@@ -74,7 +75,11 @@ final class Updater {
         if case .downloading = state { completion?(state); return }
         state = .checking
         lastCheck = Date()
-        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Updater.repo)/releases/latest")!)
+        // Stable asks for the latest full release. Beta reads the recent list, where
+        // pre-releases appear too, and takes the newest version in it.
+        let beta = Prefs.shared.channel == .beta
+        let path = beta ? "releases?per_page=15" : "releases/latest"
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Updater.repo)/\(path)")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("XenonDoctor/\(Updater.currentVersion)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
@@ -84,7 +89,7 @@ final class Updater {
                 next = .failed(error.localizedDescription)
             } else if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                 next = .failed("GitHub answered \(http.statusCode)")
-            } else if let data = data, let rel = Updater.parse(data) {
+            } else if let data = data, let rel = beta ? Updater.newest(inList: data) : Updater.parse(data) {
                 next = Updater.isNewer(rel.version, than: Updater.currentVersion) ? .available(rel) : .upToDate
             } else {
                 next = .failed("could not read the release list")
@@ -97,8 +102,20 @@ final class Updater {
     }
 
     static func parse(_ data: Data) -> Release? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = obj["tag_name"] as? String,
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return release(from: obj)
+    }
+
+    /// The newest release with a zip in a GitHub release list, pre-releases included,
+    /// drafts left out.
+    static func newest(inList data: Data) -> Release? {
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        let releases = list.filter { ($0["draft"] as? Bool) != true }.compactMap(release(from:))
+        return releases.max { isNewer($1.version, than: $0.version) }
+    }
+
+    private static func release(from obj: [String: Any]) -> Release? {
+        guard let tag = obj["tag_name"] as? String,
               let assets = obj["assets"] as? [[String: Any]] else { return nil }
         let zip = assets.first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
         guard let urlString = zip?["browser_download_url"] as? String, let url = URL(string: urlString) else { return nil }

@@ -1,3 +1,7 @@
+---
+reader: the owner or an agent building, releasing or resuming work on Xenon Doctor
+---
+
 # Process: how this was built and tested, and how to resume
 
 ## Build and ship
@@ -20,7 +24,14 @@ Publishing, once the owner has looked at the build:
 gh release create vX.Y.Z XenonDoctor-X.Y.Z.zip --title "Xenon Doctor X.Y.Z" --notes "..."
 ```
 
-The tag must be `v` plus the version in `Resources/Info.plist`, and the zip must be the one asset ending in `.zip`, because installed copies poll `releases/latest` and pick that asset. A Mac that already runs the app updates itself from the menu; only the very first install needs the zip by hand.
+Installed copies find a release by its shape, so it has to match:
+
+- The tag is `v` plus the version in `VERSION`.
+- The zip is the one asset whose name ends in `.zip`.
+- Copies on the stable channel read `releases/latest`, so a stable release must not be marked pre-release.
+- A pre-release reaches only copies set to the beta channel in Settings.
+
+A Mac that already runs the app updates itself from the panel. Only the very first install needs the zip by hand.
 
 ## How the diagnosis was done
 

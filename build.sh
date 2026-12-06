@@ -37,6 +37,10 @@ mkdir -p "${APP_DIR}/Contents/MacOS"
 mkdir -p "${APP_DIR}/Contents/Resources"
 cp -f "${BIN_PATH}" "${APP_DIR}/Contents/MacOS/${APP_NAME}"
 cp -f Resources/Info.plist "${APP_DIR}/Contents/Info.plist"
+# VERSION is the one place the version lives; the bundle and the release tag read it.
+VER="$(tr -d '[:space:]' < VERSION)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VER}" "${APP_DIR}/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER}" "${APP_DIR}/Contents/Info.plist" 2>/dev/null || true
 cp -f Resources/pads.json "${APP_DIR}/Contents/Resources/pads.json"
 cp -f Resources/beanu-boss.png "${APP_DIR}/Contents/Resources/beanu-boss.png"
 if [[ -f Resources/AppIcon.icns ]]; then

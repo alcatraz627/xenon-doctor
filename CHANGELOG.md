@@ -1,10 +1,37 @@
 # Changelog
 
-Newest first. The version is `CFBundleShortVersionString` in
-`Resources/Info.plist`, and each release is on GitHub with its zip, which the
-app's update row installs.
+Newest first. The version lives in `VERSION`, and each release is on GitHub
+with its zip, which the app's update row installs.
 
-## Unreleased
+## 0.5.0 (2026-12-06)
+
+### Added
+- Clicking the controller icon opens a panel that hangs under it, in place of
+  the drop-down menu. It shows every row with its fix button, and closes on Esc
+  or a click outside.
+- Hovering the icon shows a small card with the one thing wrong and what
+  clears it.
+- A Settings window (Cmd-, or the gear in the panel) with four pages: General,
+  Appearance, Updates and Keyboard.
+- Appearance can be System, Light or Dark, and the text can be small, medium
+  or large.
+- Updates can follow the beta channel, which also offers pre-releases. The
+  page shows the version, when it last checked, and Check now.
+- The panel's shortcuts (Cmd-O, Cmd-T, Cmd-M, Cmd-G) can be changed in
+  Settings, which also lists the standard ones.
+- `--snapshot DIR` draws every surface for three states in light and dark.
+  `tests/run.sh` runs the self-test, the snapshots and a live launch.
+
+### Changed
+- The window sits on a translucent backdrop with tabs along the top, and the
+  rows are on one card, each with its own icon tinted by its state.
+- The footer says how long ago the rows were read; the exact time is in its
+  tooltip.
+- With no panel or window open, the rows are read once a minute instead of
+  every five seconds. A pad arriving or leaving still updates the icon at once.
+- A second launch shows the running copy's window and exits.
+- `--no-repairs` opens the app without its launch-time fixes, for a Mac that
+  is not the gaming Mac.
 
 ## 0.4.0 (2026-12-03)
 

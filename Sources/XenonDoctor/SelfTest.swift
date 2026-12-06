@@ -206,6 +206,30 @@ enum SelfTest {
         check("update: tag parsed", parsed?.version == "0.3.0" && parsed?.tag == "v0.3.0")
         check("update: zip asset chosen", parsed?.zipURL.lastPathComponent == "XenonDoctor-0.3.0.zip")
         check("update: no zip means nil", Updater.parse("{\"tag_name\":\"v1\",\"assets\":[]}".data(using: .utf8)!) == nil)
+        // Beta channel: the newest in the list wins, pre-releases count, drafts do not.
+        let list = """
+        [{"tag_name":"v0.5.0","assets":[{"name":"a.zip","browser_download_url":"https://x/a.zip"}]},
+         {"tag_name":"v0.6.0-beta","prerelease":true,"assets":[{"name":"b.zip","browser_download_url":"https://x/b.zip"}]},
+         {"tag_name":"v0.7.0","draft":true,"assets":[{"name":"c.zip","browser_download_url":"https://x/c.zip"}]}]
+        """.data(using: .utf8)!
+        check("update: beta takes the newest pre-release", Updater.newest(inList: list)?.tag == "v0.6.0-beta")
+        check("update: an empty list has none", Updater.newest(inList: "[]".data(using: .utf8)!) == nil)
+
+        // Shortcuts: one letter or digit, not a standard key, not taken by another action.
+        let keys = Dictionary(uniqueKeysWithValues: Prefs.Action.allCases.map { ($0, $0.defaultKey) })
+        check("keys: a free letter is fine", Prefs.refusal(for: "b", action: .open, current: keys) == nil)
+        check("keys: own key is fine", Prefs.refusal(for: "o", action: .open, current: keys) == nil)
+        check("keys: Cmd-Q is refused", Prefs.refusal(for: "q", action: .open, current: keys) != nil)
+        check("keys: a taken key is refused", Prefs.refusal(for: "t", action: .open, current: keys)?.contains("Button tester") == true)
+        check("keys: two letters are refused", Prefs.refusal(for: "ab", action: .open, current: keys) != nil)
+
+        // Relative times read the way a person says them.
+        let now = Date()
+        check("ago: just now", Ago.text(now.addingTimeInterval(-2), now: now) == "just now")
+        check("ago: seconds", Ago.text(now.addingTimeInterval(-40), now: now) == "40s ago")
+        check("ago: minutes", Ago.text(now.addingTimeInterval(-300), now: now) == "5m ago")
+        check("ago: hours", Ago.text(now.addingTimeInterval(-7200), now: now) == "2h ago")
+        check("ago: days", Ago.text(now.addingTimeInterval(-3 * 86400), now: now) == "3d ago")
 
         // Real file, read only: the parser must swallow the owner's actual localconfig.vdf.
         if let url = SteamPaths.localConfig(), let text = try? String(contentsOf: url, encoding: .utf8) {

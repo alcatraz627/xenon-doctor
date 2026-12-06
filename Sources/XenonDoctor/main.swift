@@ -128,18 +128,37 @@ case "--remove-pad":
         exit(1)
     }
 
+case "--snapshot":
+    // Draws every surface to PNGs offscreen; touches nothing outside the folder it writes.
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "snapshots")
+    exit(Snapshot.run(into: dir))
+
 case "--help", "-h":
-    print("XenonDoctor [--status | --repair <kind> | --self-test | --pads | --add-pad MARK MAC [note] | --remove-pad MARK | --check-update | --update [--force] | --window | --guide | --tester | --map [factorio|undertale]]")
+    print("XenonDoctor [--status | --repair <kind> | --self-test | --snapshot DIR | --pads | --add-pad MARK MAC [note] | --remove-pad MARK | --check-update | --update [--force] | --window | --settings | --panel | --guide | --tester | --map [factorio|undertale]] [--no-repairs]")
     exit(0)
 
 default:
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    // One copy only. A second launch asks the first to show its window, then leaves.
+    guard SingleInstance.claim() else {
+        DistributedNotificationCenter.default().postNotificationName(SingleInstance.showNotice, object: nil, userInfo: nil, deliverImmediately: true)
+        print("Xenon Doctor is already running; showing its window.")
+        exit(0)
+    }
     // Screenshot aids: force one appearance so both themes can be checked without
-    // flipping the whole Mac. Not shown in --help.
-    if args.contains("--light") { app.appearance = NSAppearance(named: .aqua) }
-    if args.contains("--dark") { app.appearance = NSAppearance(named: .darkAqua) }
+    // flipping the whole Mac. Otherwise the Settings choice applies.
+    if args.contains("--light") { Prefs.shared.launchOverride = NSAppearance(named: .aqua) }
+    if args.contains("--dark") { Prefs.shared.launchOverride = NSAppearance(named: .darkAqua) }
+    Prefs.shared.applyLook()
     let delegate = AppDelegate()
+    // --no-repairs skips the launch-time fixes (the Steam launch agent and the Undertale
+    // key mapper), so the app can be opened on a Mac that is not the gaming Mac.
+    delegate.launchRepairs = !args.contains("--no-repairs")
+    if args.first == "--settings" { delegate.openOnLaunch = "settings" }
+    if args.first == "--panel" { delegate.openOnLaunch = "panel" }
     if args.first == "--guide" { delegate.openOnLaunch = "guide" }
     if args.first == "--tester" { delegate.openOnLaunch = "tester" }
     if args.first == "--map" { delegate.openOnLaunch = args.count > 1 && !args[1].hasPrefix("--") ? "map-\(args[1])" : "map" }

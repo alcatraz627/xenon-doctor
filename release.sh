@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+VER="$(tr -d '[:space:]' < VERSION)"
 APP="XenonDoctor.app"
 ZIP="XenonDoctor-${VER}.zip"
 

@@ -56,6 +56,18 @@ enum Link: String, CaseIterable {
     }
 
     var isGame: Bool { self == .game || self == .factorio || self == .undertale }
+
+    /// The SF Symbol beside the row's title, tinted by the row's state.
+    var symbol: String {
+        switch self {
+        case .radio: return "antenna.radiowaves.left.and.right"
+        case .pad: return "gamecontroller.fill"
+        case .steam: return "square.stack.3d.up.fill"
+        case .game: return "leaf.fill"
+        case .factorio: return "gearshape.2.fill"
+        case .undertale: return "heart.fill"
+        }
+    }
 }
 
 /// A button the app can offer. Most repair something; the go-there ones open the one
@@ -280,6 +292,31 @@ struct Chain {
     static func stale(_ s: LinkState) -> LinkState {
         LinkState(s.link, ok: s.ok, detail: s.detail + " (last reading)", repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: s.inPlay)
     }
+
+    /// Screenshot fixtures: one row the app can fix, and one only a person can.
+    static let demoFixable = ChainSnapshot(links: [
+        LinkState(.radio, ok: true, detail: "on"),
+        LinkState(.pad, ok: false, detail: "SQUARE paired, not connected", repair: .reconnectPad,
+                  hint: "Press PS once. If it blinks, connects, then drops: Hold Share and PS together until the light bar blinks fast, then let go.",
+                  brief: "Press PS. Blinks then drops? Hold Share + PS until it blinks fast"),
+        LinkState(.steam, ok: true, detail: "not running (starts with the game)", idle: true),
+        LinkState(.game, ok: true, detail: "not running", idle: true),
+        LinkState(.factorio, ok: true, detail: "not running", idle: true),
+        LinkState(.undertale, ok: true, detail: "not running", idle: true),
+    ], takenAt: Date().addingTimeInterval(-40))
+
+    static let demoNeedsYou = ChainSnapshot(links: [
+        LinkState(.radio, ok: false, detail: "not answering",
+                  hint: "macOS's Bluetooth service is not replying. Turn Bluetooth off and on from the menu bar; if that does not help, restart the Mac.",
+                  brief: "Turn Bluetooth off and on from the menu bar"),
+        LinkState(.pad, ok: false, detail: "no pad paired",
+                  hint: "Pair a pad in System Settings, Bluetooth: hold Share and PS until the light bar blinks fast.",
+                  brief: "Pair a pad in Bluetooth settings"),
+        LinkState(.steam, ok: true, detail: "running, Steam Input off for the games"),
+        LinkState(.game, ok: true, detail: "not running", idle: true),
+        LinkState(.factorio, ok: true, detail: "not running", idle: true),
+        LinkState(.undertale, ok: true, detail: "not running", idle: true),
+    ], takenAt: Date().addingTimeInterval(-300))
 
     /// A screenshot aid: the all-green, game-running picture without launching a game.
     static let demoPlaying = ChainSnapshot(links: [
