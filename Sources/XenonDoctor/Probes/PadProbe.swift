@@ -124,7 +124,7 @@ struct PadProbe: Probe {
             if dualShocks.isEmpty {
                 // The pad's reports reach this app, so Stardew and Undertale are fine; only
                 // Factorio reads through the layer that has not picked the pad up.
-                return LinkState(.pad, ok: false, detail: "\(marks) connected, but macOS's game layer has not picked it up",
+                return LinkState(.pad, ok: false, detail: "\(marks) connected, not recognised yet",
                                  repair: .reconnectPad,
                                  hint: "The pad reaches the Mac (the tester works), but the layer Factorio reads through has not noticed it. Reconnect puts it back; Stardew and Undertale are unaffected.",
                                  brief: "Factorio's layer missed it; Reconnect fixes")

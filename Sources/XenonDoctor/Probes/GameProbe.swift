@@ -94,7 +94,7 @@ struct GameProbe: Probe {
         switch game.path {
         case .sdl:
             if PadBlock.processBlocked(pid: app.processIdentifier) {
-                return LinkState(link, ok: false, detail: "running, but it started with the old controller block", repair: game.relaunch,
+                return LinkState(link, ok: false, detail: "running, needs a relaunch", repair: game.relaunch,
                                  hint: "An older Xenon Doctor left a setting that hides the pad from this game. It is cleared now, but the game read it when it started. Save, and relaunch it.",
                                  brief: "Started with the old block; relaunch")
             }
@@ -105,7 +105,7 @@ struct GameProbe: Probe {
                                  brief: "Input method is keyboard; the button flips it")
             }
             if !FactorioConfig.missing().isEmpty {
-                return LinkState(link, ok: false, detail: "running, but copy, paste, search and undo are not on the pad yet", repair: .enableFactorioPad,
+                return LinkState(link, ok: false, detail: "running, paddle actions not bound", repair: .enableFactorioPad,
                                  hint: "Factorio puts those on Steam Deck paddles this pad does not have. The button saves your game, binds them to L2 and R2 chords, and relaunches.",
                                  brief: "Paddle actions unbound; the button binds them")
             }
@@ -125,7 +125,7 @@ struct GameProbe: Probe {
             if PadBlock.loginSessionBlocked() {
                 Pin.heal()
                 if PadBlock.loginSessionBlocked() {
-                    return LinkState(link, ok: false, detail: "the login session hides the pad from this game", repair: .clearPadBlock,
+                    return LinkState(link, ok: false, detail: "pad hidden from the game", repair: .clearPadBlock,
                                      hint: "A setting from an older Xenon Doctor is back in the login session and would blind the game. The button clears it.",
                                      brief: "Old controller block is back")
                 }
@@ -137,7 +137,7 @@ struct GameProbe: Probe {
                                  brief: "Input method is keyboard; one click sets it")
             }
             if !FactorioConfig.missing().isEmpty {
-                return LinkState(link, ok: false, detail: "copy, paste, search and undo are not on the pad yet", repair: .enableFactorioPad,
+                return LinkState(link, ok: false, detail: "paddle actions not bound", repair: .enableFactorioPad,
                                  hint: "Factorio puts those on Steam Deck paddles this pad does not have. One click binds them to L2 and R2 chords.",
                                  brief: "Paddle actions unbound; one click binds them")
             }
@@ -149,7 +149,7 @@ struct GameProbe: Probe {
 
     private func keyMapperNotAllowed(running: Bool) -> LinkState {
         LinkState(link, ok: false, detail: (running ? "running, " : "") + "pad cannot press its keys yet", repair: .openAccessibility,
-                  hint: "Undertale cannot read a pad on a Mac, so Xenon Doctor presses its keys for you. macOS needs one switch on: in the Accessibility list, turn on Xenon Doctor, then come back here.",
+                  hint: "Undertale cannot read a pad on a Mac, so Xenon Doctor presses keys for it. Turn on Xenon Doctor in the Accessibility list, then come back.",
                   brief: "Switch Xenon Doctor on in the Accessibility list")
     }
 }

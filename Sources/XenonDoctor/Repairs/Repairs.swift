@@ -99,7 +99,9 @@ struct ApplyPin: Repair {
         do {
             try Pin.applyKeys()
         } catch {
-            return LinkState(.steam, ok: false, detail: "could not fix settings: \(error)", repair: .applyPin)
+            return LinkState(.steam, ok: false, detail: "Steam settings not saved", repair: .applyPin,
+                             hint: "Xenon Doctor could not write Steam's settings. \(error.localizedDescription)",
+                             brief: "Steam settings not saved; try again")
         }
         if wasRunning {
             RestartSteam.launchSteam()
@@ -163,7 +165,9 @@ struct EnableFactorioPad: Repair {
         do {
             try FactorioConfig.enableController()
         } catch {
-            return LinkState(.factorio, ok: false, detail: "could not change the setting: \(error)", repair: kind)
+            return LinkState(.factorio, ok: false, detail: "Factorio setting not saved", repair: kind,
+                             hint: "Xenon Doctor could not write Factorio's config. \(error.localizedDescription)",
+                             brief: "Factorio setting not saved; try again")
         }
         if wasRunning { RelaunchGame.launch(.factorio) }
         return GameProbe(game: .factorio).read()

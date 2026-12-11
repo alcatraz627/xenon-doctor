@@ -60,8 +60,10 @@ struct SteamProbe: Probe {
         }
         guard let app = SteamProbe.runningSteam() else {
             if !Pin.check().isEmpty {
-                return LinkState(.steam, ok: false, detail: "not running, and its next start would grab the controller",
-                                 repair: .applyPin)
+                return LinkState(.steam, ok: false, detail: "not running, settings wrong",
+                                 repair: .applyPin,
+                                 hint: "Steam's next start would take over the pad. The button fixes its settings first.",
+                                 brief: "Steam settings wrong; the button fixes them")
             }
             return LinkState(.steam, ok: true, detail: "not running (starts with the game)", idle: true)
         }
