@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import SwiftUI
 
 /// The Settings window, laid out like System Settings: a translucent sidebar of pages

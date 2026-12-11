@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 
 /// Owns the menu bar item. `openOnLaunch` lets `--window`, `--settings` and the other
 /// launch flags bring a surface up straight away, which is how they get screenshotted.

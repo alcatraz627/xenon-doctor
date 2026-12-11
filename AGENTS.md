@@ -57,6 +57,10 @@ steps.
 - The app follows the shared Mac app standard:
   `~/.claude/features/macos-menubar-widget.md` §15, except that it keeps
   `LSUIElement`.
+- The app menu, Dock presence and translucent backdrop come from ClaudeMacKit,
+  a copy in `Vendor/ClaudeMacKit/` that SwiftPM builds as its own target. Never
+  edit it: change the kit (`~/Code/Claude/claude-mac-kit`) and run its
+  `scripts/kit-sync.sh`.
 - The flair stays: the 3D controller in the tester, the controller map, and the
   breathing "Choppa da Wood" row while a game runs. The standard is a floor, not a
   ceiling; never trade these away for uniformity.

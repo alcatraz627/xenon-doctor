@@ -15,8 +15,13 @@ let package = Package(
         .executable(name: "XenonDoctor", targets: ["XenonDoctor"]),
     ],
     targets: [
+        // The shared app menu, Dock presence and translucent backdrop. A copy of
+        // the claude-mac-kit sources, refreshed by that repo's scripts/kit-sync.sh.
+        // Do not edit it here (see Vendor/ClaudeMacKit/VENDORED.md).
+        .target(name: "ClaudeMacKit", path: "Vendor/ClaudeMacKit", exclude: ["VENDORED.md"]),
         .executableTarget(
             name: "XenonDoctor",
+            dependencies: ["ClaudeMacKit"],
             path: "Sources/XenonDoctor",
             linkerSettings: [
                 .linkedFramework("IOBluetooth"),

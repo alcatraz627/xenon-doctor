@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 
 /// The one window: four tabs. Status mirrors the menu with room for the full hints and
 /// the same buttons, Tester is the live pad schematic, Controller map is what each
@@ -190,7 +191,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
 private var statusKey = 0
 
 /// The window itself, for the keys only it knows: Ctrl-Tab between tabs and Cmd-1 to
-/// Cmd-4. Cmd-W is also here, and in the app menu (AppMenu.swift).
+/// Cmd-4. Cmd-W is also here, and in the app menu (the kit's AppMenu).
 final class DoctorPanel: NSWindow {
     weak var owner: DoctorWindow?
 

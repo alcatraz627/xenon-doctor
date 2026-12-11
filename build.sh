@@ -13,6 +13,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Vendor/ClaudeMacKit is a copy of the kit. When the kit is on this Mac, say so
+# if the copy has drifted. A warning only: a fresh clone has no kit.
+KIT_SYNC="${HOME}/Code/Claude/claude-mac-kit/scripts/kit-sync.sh"
+if [[ -x "${KIT_SYNC}" ]]; then
+    "${KIT_SYNC}" --check "$(pwd)" >/dev/null ||
+        echo "[build] WARN: Vendor/ClaudeMacKit differs from the kit; run ${KIT_SYNC}"
+fi
+
 APP_NAME="XenonDoctor"
 APP_DIR="${APP_NAME}.app"
 CONFIG="release"

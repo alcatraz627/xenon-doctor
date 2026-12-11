@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import SwiftUI
 
 /// What the panel, the hover card and Settings show, in one place SwiftUI can watch.
@@ -73,30 +74,6 @@ final class AnchoredPanel: NSPanel {
         keepsTopEdge = false
         setFrame(NSRect(x: x, y: b.minY - size.height - 5, width: size.width, height: size.height), display: true)
         keepsTopEdge = true
-    }
-}
-
-/// The system's translucent backdrop: what is behind the window shows through, blurred.
-struct VisualEffect: NSViewRepresentable {
-    var material: NSVisualEffectView.Material
-    var cornerRadius: CGFloat = 0
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
-        v.material = material
-        v.blendingMode = .behindWindow
-        // Active even though the app is rarely frontmost; inactive turns it flat grey.
-        v.state = .active
-        v.wantsLayer = true
-        v.layer?.cornerRadius = cornerRadius
-        v.layer?.cornerCurve = .continuous
-        v.layer?.masksToBounds = cornerRadius > 0
-        return v
-    }
-
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {
-        v.material = material
-        v.layer?.cornerRadius = cornerRadius
     }
 }
 
