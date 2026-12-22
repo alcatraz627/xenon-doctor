@@ -57,6 +57,18 @@ enum KeyMaps {
         }
     }
 
+    /// The controls a chord's words name: "R2 + D-pad up / down" is R2, up and down.
+    static func controls(inChord chord: String) -> Set<String> {
+        var out = Set<String>()
+        for part in chord.components(separatedBy: " + ") {
+            let words = part.components(separatedBy: " on ")[0].replacingOccurrences(of: "D-pad ", with: "")
+            for name in words.components(separatedBy: " / ") {
+                if let c = controls.first(where: { $0.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased() }) { out.insert(c) }
+            }
+        }
+        return out
+    }
+
     /// Stardew's own gamepad layout (Xbox letters translated to this pad).
     static let stardew: [String: String] = [
         "leftStick": "walk, push to run", "up": "walk", "down": "walk", "left": "walk", "right": "walk",

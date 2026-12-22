@@ -107,6 +107,13 @@ struct PanelView: View {
     /// What the pointer is over, said in the footer line. macOS shows no tooltips in a
     /// non-activating panel, so this line is the panel's tooltip.
     @State private var hint = ""
+    /// The row under the pointer.
+    @State private var over: Link?
+
+    init(model: XenonModel, over: Link? = nil) {
+        self.model = model
+        _over = State(initialValue: over)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -147,9 +154,9 @@ struct PanelView: View {
             }
             Spacer()
             Button(action: model.onSettings) {
-                Image(systemName: "gearshape").font(.system(size: 13))
+                Image(systemName: "gearshape").font(.system(size: 13)).frame(width: 28, height: 24)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(SoftButton())
             // The panel opens with no control picked; a ring on the gear reads as a selection.
             .focusable(false)
             .hoverHint("Settings (Cmd-,)", $hint)
@@ -162,33 +169,70 @@ struct PanelView: View {
     /// Before the first complete read, the rows that have answered and a skeleton for each
     /// shared link still out (a game only appears once its probe says it is in play).
     @ViewBuilder private var rows: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 0) {
             if let snap {
-                ForEach(snap.links, id: \.link) { s in row(s) }
+                ForEach(Array(snap.links.enumerated()), id: \.element.link) { i, s in row(s.link, i, snap.links) }
                 if snap.playing {
-                    HStack(spacing: 8) {
-                        Circle().fill(Color.green).frame(width: 9, height: 9).modifier(Breathing())
+                    HStack(spacing: 9) {
+                        BreathingDot().frame(width: 16, height: 16).frame(width: disc)
                         Text(ChainSnapshot.playingLine).font(.system(size: prefs.size(13), weight: .semibold))
                     }
+                    .padding(.top, 2).padding(.bottom, 3)
                 }
             } else {
-                ForEach(Link.allCases.filter { !$0.isGame || model.arrived[$0]?.inPlay == true }, id: \.self) { link in
-                    if let s = model.arrived[link] { row(s) } else { SkeletonRow(link: link, size: prefs.size(12)) }
-                }
+                let links = Link.allCases.filter { !$0.isGame || model.arrived[$0]?.inPlay == true }
+                ForEach(Array(links.enumerated()), id: \.element) { i, link in row(link, i, links.map { model.arrived[$0] }) }
             }
         }
         .padding(.horizontal, 14)
     }
 
-    private func row(_ s: LinkState) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                LinkIcon(state: s, size: prefs.size(12))
+    private var disc: CGFloat { prefs.size(25) }
+
+    /// A link on its cable. `chain` is the rows shown, and this one is at `i`; one that has
+    /// not answered yet keeps its place with a grey bar.
+    private func row(_ link: Link, _ i: Int, _ chain: [LinkState?]) -> some View {
+        let lit = over == link, s = chain[i]
+        return HStack(alignment: .top, spacing: 9) {
+            VStack(spacing: 0) {
+                Disc(state: s, link: link, size: disc, lit: lit)
+                if i + 1 < chain.count {
+                    Cable(flow: .below(i, chain), lit: over.flatMap { o in chain.firstIndex { $0?.link == o } }.map { $0 > i } ?? false,
+                          runs: snap?.playing == true ? Double(i) * Runner.pass : nil)
+                        .frame(minHeight: 9, maxHeight: .infinity)
+                }
+            }
+            Group { if let s { words(s) } else { waiting(link) } }
+                .padding(.vertical, 3).padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, minHeight: disc, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(lit ? 0.08 : 0)))
+                .padding(.horizontal, -6).padding(.bottom, i + 1 < chain.count ? 8 : 4)
+                .animation(Motion.fast, value: lit)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .onHover { over = $0 ? link : over == link ? nil : over }
+    }
+
+    private func waiting(_ link: Link) -> some View {
+        HStack(spacing: 7) {
+            Text(link.title).font(.system(size: prefs.size(13), weight: .semibold)).foregroundStyle(.secondary)
+            SkeletonBar(width: link == .pad ? 150 : 110, height: prefs.size(10))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(link.title), checking")
+    }
+
+    private func words(_ s: LinkState) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
                 Text(s.link.title).font(.system(size: prefs.size(13), weight: .semibold))
-                Text(s.detail).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).lineLimit(1)
+                Text(Charge.without(s.detail)).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
+                if let c = Charge(detail: s.detail) { BatteryView(charge: c, height: prefs.size(13)) }
             }
             .hoverHint(s.detail, $hint)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(s.ok ? "fine" : s.severity.word)
             if let r = s.repair {
                 let working = model.busy == r
                 HStack(spacing: 6) {
@@ -196,9 +240,9 @@ struct PanelView: View {
                         model.onRepair(r)
                     } label: {
                         Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
-                            .font(.system(size: prefs.size(12), weight: .medium))
+                            .font(.system(size: prefs.size(12), weight: .semibold))
                     }
-                    .controlSize(.small)
+                    .buttonStyle(FixButton(tint: Color(nsColor: s.severity.color), lit: over == s.link))
                     .disabled(model.busy != nil)
                     .hoverHint(r.goesThere ? "Opens where you finish this yourself" : "Fixes this row, then reads every row again", $hint)
                     if working {
@@ -207,12 +251,10 @@ struct PanelView: View {
                             .font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.leading, 27)
             }
             if let h = s.menuHint {
                 Text(h).font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 27)
             }
         }
     }
@@ -241,7 +283,7 @@ struct PanelView: View {
                 Button { model.onAction(a) } label: {
                     Image(systemName: a.symbol).font(.system(size: 13)).frame(width: 30, height: 24)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(SoftButton())
                 .hoverHint("\(a.title) (Cmd-\(prefs.key(a).uppercased()))", $hint)
                 .accessibilityLabel(a.title)
             }
@@ -249,7 +291,7 @@ struct PanelView: View {
             Button { NSApp.terminate(nil) } label: {
                 Image(systemName: "power").font(.system(size: 13)).frame(width: 30, height: 24)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(SoftButton())
             .hoverHint("Quit Xenon Doctor (Cmd-Q)", $hint)
             .accessibilityLabel("Quit Xenon Doctor")
         }
@@ -266,7 +308,7 @@ struct PanelView: View {
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 2)
-            .animation(.easeOut(duration: 0.12), value: hint)
+            .animation(Motion.fast, value: hint)
     }
 
     private var restingHint: String {
@@ -276,36 +318,6 @@ struct PanelView: View {
         }
         if model.checking { return "Checking" }
         return model.snapshot.map { "Checked \(Ago.text($0.takenAt))" } ?? ""
-    }
-}
-
-/// A row whose probe has not answered yet: the known icon and title, and a bar where
-/// the detail will go. The bar pulses unless the Mac asks for reduced motion.
-struct SkeletonRow: View {
-    let link: Link
-    let size: CGFloat
-    @State private var dim = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: link.symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(.quaternary)
-                .frame(width: size + 7)
-            Text(link.title).font(.system(size: size + 1, weight: .semibold)).foregroundStyle(.secondary)
-            RoundedRectangle(cornerRadius: 4)
-                .fill(.quaternary)
-                .frame(width: link == .pad ? 150 : 110, height: size - 2)
-                .opacity(dim ? 0.4 : 1)
-            Spacer(minLength: 0)
-        }
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(link.title), checking")
     }
 }
 
@@ -339,6 +351,8 @@ struct HoverCard: View {
                     ProgressView().controlSize(.mini)
                     Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+                if let c = snap?.state(.pad).flatMap({ Charge(detail: $0.detail) }) { BatteryView(charge: c, height: prefs.size(12)) }
             }
             if let w = snap?.worst {
                 HStack(spacing: 6) {
@@ -359,14 +373,5 @@ struct HoverCard: View {
         .frame(width: 280, alignment: .leading)
         .background(VisualEffect(material: .popover, cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-    }
-}
-
-/// A slow fade in and out, only while the view is on screen.
-struct Breathing: ViewModifier {
-    @State private var dim = false
-    func body(content: Content) -> some View {
-        content.opacity(dim ? 0.3 : 1)
-            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true } }
     }
 }

@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2014%2B-black">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-5-F05138">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.3.5-blue">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.7.0-blue">
   <img alt="Build" src="https://img.shields.io/badge/build-Command%20Line%20Tools%2C%20no%20Xcode-lightgrey">
 </p>
 
@@ -28,7 +28,7 @@ Each game row probes the path that game reads the pad through, so green means th
 
 Two Stratos Xenon pads, two MacBooks, one game. The pads worked some evenings and not others. A pad would blink and drop, or Steam would show it connected while the game saw a keyboard, and every bad evening ended in restarting Bluetooth, Steam, the game, or the Mac. One evening it ended with the power button.
 
-Xenon Doctor watches the links a play session depends on: the Bluetooth radio, the pad, Steam, and one row per game. Each game row probes the path that game reads the pad through (Stardew through SDL, Factorio through Apple's GameController layer, Undertale through key presses Xenon Doctor makes for it), so a green row means the game can see the pad, not just that macOS can. Each row in its panel is green, yellow with one button, or red with one sentence saying what to press, and every button reads the whole chain again before any row goes green. Its window has four tabs: the same rows with their full text and buttons, a button tester that draws the pad and ticks off each control, a map of what each control does in each game, and the guide for this exact pad model. It writes the Steam settings that keep Steam Input out of the games, because letting Steam handle these pads is what produced the keyboard mapping and the freeze, reads the pad's battery from the pad's own report, and updates itself from this repository's releases.
+Xenon Doctor watches the links a play session depends on: the Bluetooth radio, the pad, Steam, and one row per game. Each game row probes the path that game reads the pad through (Stardew through SDL, Factorio through Apple's GameController layer, Undertale through key presses Xenon Doctor makes for it), so a green row means the game can see the pad, not just that macOS can. Each row in its panel is green, yellow with one button, or red with one sentence saying what to press, and every button reads the whole chain again before any row goes green. Its window opens on the same links drawn as one cable, with their full text and buttons, and has a button tester that draws the pad and ticks off each control, a map of what each control does in each game, the guide for this exact pad model, and its settings. A desktop widget shows each pad and its battery. It writes the Steam settings that keep Steam Input out of the games, because letting Steam handle these pads is what produced the keyboard mapping and the freeze, reads the pad's battery from the pad's own report, and updates itself from this repository's releases.
 
 It is built for one household and one pad model, on purpose. The pads are identified by pencil mark and Bluetooth address in a small registry file, so a third pad of the same model is one line, and nothing in it is generic.
 
@@ -58,6 +58,7 @@ XenonDoctor --repair K        # one repair, then the whole chain again (--help l
 XenonDoctor --check-update    # compare this build with the latest GitHub release
 XenonDoctor --update          # install the latest release over this app and exit
 XenonDoctor --snapshot DIR    # draw every surface to PNGs, light and dark, touching nothing else
+XenonDoctor --measure SURFACE SECONDS [--pad]   # what one surface costs: processor, wake-ups, memory
 ```
 
 Before calling a change done, run `tests/run.sh`: the self-test, the snapshots, and a live launch that leaves launchd and Steam alone.

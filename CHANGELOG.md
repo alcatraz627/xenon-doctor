@@ -3,6 +3,27 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## 0.7.0 (2026-12-23)
+
+### Added
+- A desktop widget, small and medium: each pad with its battery, how the chain is, and a
+  button to check again. Right-click the desktop, Edit Widgets, Xenon Doctor.
+- The Status tab is one cable from Bluetooth through the pad and Steam to the three games.
+  It is lit while a link holds and parts where one is broken, and the fix is right there.
+- The controller in the tester is redrawn. Buttons sink, triggers swing as far as you pull
+  them, sticks lean. Point at a part and it lifts and says its name; click it and it presses.
+- On the map, point at a control, its label or a chord, and everything it belongs to lights up.
+- The battery shows as a picture beside its figure, in the window, the panel and the hover card.
+
+### Changed
+- One window. Settings and About are tabs beside the other four, with the live banner, the
+  theme and the text size on top. Cmd-, opens it there; no second window opens.
+- Open or closed, the app costs far less: 0.05% of a core with nothing open (0.15% before),
+  0.4% on the Status tab (2.2%), 0.4% in the tester with no pad on (8.5%).
+
+### Fixed
+- Holding R2 alone skips text in Undertale. It waited for another button before.
+
 ## 0.6.0 (2026-12-22)
 
 ### Added

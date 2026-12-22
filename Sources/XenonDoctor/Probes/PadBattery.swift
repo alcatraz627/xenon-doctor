@@ -22,6 +22,8 @@ final class PadBattery {
 
     private var manager: IOHIDManager?
     private var buffers: [UnsafeMutableRawPointer: UnsafeMutablePointer<UInt8>] = [:]
+    /// Each attached device's address, asked of macOS once instead of on every report.
+    private var serials: [UnsafeMutableRawPointer: String] = [:]
     private var readings: [String: Reading] = [:]
     /// Pads attached right now, by bare serial (the pad's Bluetooth address), with the
     /// time each appeared. This is the one answer to "is a pad connected" that every
@@ -64,7 +66,8 @@ final class PadBattery {
             Unmanaged<PadBattery>.fromOpaque(ctx).takeUnretainedValue().detach(device)
         }, ctx)
         IOHIDManagerScheduleWithRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
+        let opened = IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
+        if opened != kIOReturnSuccess { Trace.faults.error("the pad's reports cannot be read, IOKit says \(String(format: "0x%08x", opened), privacy: .public)") }
         manager = m
     }
 
@@ -107,6 +110,7 @@ final class PadBattery {
         let key = Unmanaged.passUnretained(device).toOpaque()
         lock.lock()
         if let buf = buffers.removeValue(forKey: key) { buf.deallocate() }
+        serials.removeValue(forKey: key)
         if let serial = IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String {
             readings.removeValue(forKey: KnownPad.bare(serial))
             attached.removeValue(forKey: KnownPad.bare(serial))
@@ -126,6 +130,8 @@ final class PadBattery {
         var leftX: Float = 0, leftY: Float = 0, rightX: Float = 0, rightY: Float = 0
         var leftTrigger: Float = 0, rightTrigger: Float = 0
         var at = Date.distantPast
+        /// The buttons as the report packs them; nil for a state that came from no report.
+        var bits: UInt32?
     }
 
     private var states: [String: State] = [:]
@@ -139,6 +145,20 @@ final class PadBattery {
         return s
     }
 
+    /// Stands in for a pad's report, for `--measure` and `--snapshot` on a Mac with no pad.
+    /// Nil takes it away again.
+    func rehearse(_ state: State?, pad: KnownPad, charge: Int? = nil) {
+        lock.lock(); defer { lock.unlock() }
+        guard var s = state else {
+            for key in [pad.bareMAC] { states[key] = nil; attached[key] = nil; readings[key] = nil }
+            return
+        }
+        if let charge { readings[pad.bareMAC] = Reading(percent: charge, charging: false, at: Date()) }
+        s.at = Date()
+        states[pad.bareMAC] = s
+        if attached[pad.bareMAC] == nil { attached[pad.bareMAC] = Date() }
+    }
+
     /// The freshest state from any pad.
     func latestState() -> State? {
         lock.lock(); defer { lock.unlock() }
@@ -147,12 +167,18 @@ final class PadBattery {
 
     /// The DualShock 4 state block: sticks, D-pad and buttons, triggers. `base` is where
     /// the block starts in the report (1 for the short report, 3 for the full one).
-    static func parse(_ report: UnsafeMutablePointer<UInt8>, base: Int) -> State {
+    static func parse(_ report: UnsafeMutablePointer<UInt8>, base: Int, last: State? = nil) -> State {
         func axis(_ b: UInt8) -> Float { (Float(b) - 127.5) / 127.5 }
         var s = State()
         s.leftX = axis(report[base]); s.leftY = -axis(report[base + 1])
         s.rightX = axis(report[base + 2]); s.rightY = -axis(report[base + 3])
+        s.leftTrigger = Float(report[base + 7]) / 255
+        s.rightTrigger = Float(report[base + 8]) / 255
         let b1 = report[base + 4], b2 = report[base + 5], b3 = report[base + 6]
+        // The pad reports hundreds of times a second, nearly always with the same buttons.
+        // The two low bits of the third byte are buttons; the rest is a counter.
+        s.bits = UInt32(b1) | UInt32(b2) << 8 | UInt32(b3 & 0x03) << 16
+        if let last, last.bits == s.bits { s.buttons = last.buttons; return s }
         switch b1 & 0x0F {
         case 0: s.buttons.insert("up")
         case 1: s.buttons.formUnion(["up", "right"])
@@ -176,8 +202,6 @@ final class PadBattery {
         if b2 & 0x80 != 0 { s.buttons.insert("R3") }
         if b3 & 0x01 != 0 { s.buttons.insert("ps") }
         if b3 & 0x02 != 0 { s.buttons.insert("touchpad") }
-        s.leftTrigger = Float(report[base + 7]) / 255
-        s.rightTrigger = Float(report[base + 8]) / 255
         return s
     }
 
@@ -193,12 +217,16 @@ final class PadBattery {
         case 0x01 where length >= 10: base = 1; batteryByte = length >= 32 ? report[30] : nil
         default: return
         }
-        guard let serial = IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String else { return }
-        let mac = KnownPad.bare(serial)
-        var state = PadBattery.parse(report, base: base)
-        state.at = Date()
+        let key = Unmanaged.passUnretained(device).toOpaque()
         lock.lock()
+        let known = serials[key]
+        lock.unlock()
+        guard let mac = known ?? (IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String).map(KnownPad.bare) else { return }
+        lock.lock()
+        serials[key] = mac
         let previous = states[mac]
+        var state = PadBattery.parse(report, base: base, last: previous)
+        state.at = Date()
         states[mac] = state
         if let b = batteryByte {
             let level = Int(b & 0x0F)
@@ -207,7 +235,7 @@ final class PadBattery {
             readings[mac] = Reading(percent: percent, charging: cable, at: Date())
         }
         lock.unlock()
-        if let cb = onState, previous.map({ $0.buttons != state.buttons || $0.leftX != state.leftX || $0.leftY != state.leftY }) ?? true {
+        if let cb = onState, previous.map({ $0.buttons != state.buttons || $0.leftX != state.leftX || $0.leftY != state.leftY || $0.rightTrigger != state.rightTrigger }) ?? true {
             let pad = Pads.pad(forMAC: mac)
             if Thread.isMainThread { cb(pad, state) } else { DispatchQueue.main.async { cb(pad, state) } }
         }

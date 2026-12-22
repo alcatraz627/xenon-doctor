@@ -80,17 +80,23 @@ enum GuideWindow {
         ]
     }
 
+    private static let signs: [String: (String, NSColor)] = [
+        "Cross": ("✕", .systemBlue), "Circle": ("○", .systemRed), "Square": ("□", .systemPink), "Triangle": ("△", .systemGreen),
+    ]
+
     static func attributed() -> NSAttributedString {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: 13)
         let bold = NSFont.systemFont(ofSize: 13, weight: .semibold)
 
-        func para(spacingBefore: CGFloat, spacingAfter: CGFloat, indent: CGFloat = 0) -> NSParagraphStyle {
+        func para(spacingBefore: CGFloat, spacingAfter: CGFloat, indent: CGFloat = 0, hang: CGFloat = 18) -> NSParagraphStyle {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = spacingBefore
             p.paragraphSpacing = spacingAfter
             p.firstLineHeadIndent = indent
-            p.headIndent = indent + 16
+            // The mark and the words are set apart by a tab, so every line starts level.
+            p.headIndent = indent == 0 ? 0 : indent + hang
+            p.tabStops = [NSTextTab(textAlignment: .left, location: indent + hang)]
             p.lineSpacing = 2
             return p
         }
@@ -100,9 +106,11 @@ enum GuideWindow {
             let parts = text.components(separatedBy: "**")
             for (i, part) in parts.enumerated() {
                 let strong = i % 2 == 1
-                s.append(NSAttributedString(string: part, attributes: [
+                // A face button is named with the sign it wears, in the sign's colour.
+                let sign = strong ? GuideWindow.signs[part] : nil
+                s.append(NSAttributedString(string: (sign.map { $0.0 + "\u{2009}" } ?? "") + part, attributes: [
                     .font: strong ? bold : font,
-                    .foregroundColor: strong ? NSColor.controlAccentColor : color,
+                    .foregroundColor: sign?.1 ?? (strong ? NSColor.controlAccentColor : color),
                 ]))
             }
             return s
@@ -144,13 +152,13 @@ enum GuideWindow {
                 ])
                 out.append(s)
             case .bullet(let t):
-                line("•  ", .tertiaryLabelColor, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
+                line("•\t", .tertiaryLabelColor, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
             case .doThis(let t):
-                line("▶  ", .systemGreen, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
+                line("▶\t", .systemGreen, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
             case .careful(let t):
-                line("!  ", .systemOrange, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
+                line("!\t", .systemOrange, t, .labelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
             case .why(let t):
-                line("why  ", .tertiaryLabelColor, t, .secondaryLabelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8))
+                line("why\t", .tertiaryLabelColor, t, .secondaryLabelColor, style: para(spacingBefore: 0, spacingAfter: 4, indent: 8, hang: 32))
             }
         }
         return out
@@ -194,11 +202,13 @@ enum GuideWindow {
     }
 }
 
-/// An image that turns slowly and forever. The image sits in its own layer so the
-/// rotation is a Core Animation transform, not a redraw.
+/// An image that turns slowly, faster under the pointer and faster still when pressed.
+/// macOS turns the layer, so the app draws nothing; it stands still while it is scrolled
+/// out of sight, while its window is hidden, and with Reduce Motion on.
 final class SpinningImageView: NSView {
     private let imageLayer = CALayer()
     private let side: CGFloat
+    private var watches: [NSObjectProtocol] = []
 
     init(named name: String, side: CGFloat) {
         self.side = side
@@ -210,30 +220,64 @@ final class SpinningImageView: NSView {
         let url = Bundle.main.resourceURL?.appendingPathComponent("\(name).png")
             ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/\(name).png")
         let fallback = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/\(name).png")
-        let image = NSImage(contentsOf: url) ?? NSImage(contentsOf: fallback)
-        imageLayer.contents = image
+        imageLayer.contents = NSImage(contentsOf: url) ?? NSImage(contentsOf: fallback)
         imageLayer.contentsGravity = .resizeAspect
         imageLayer.cornerRadius = 18
         imageLayer.masksToBounds = true
         layer?.addSublayer(imageLayer)
+        SpinningImageView.last = self
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+    deinit { watches.forEach(NotificationCenter.default.removeObserver) }
 
     override func layout() {
         super.layout()
         imageLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        imageLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         imageLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        if imageLayer.animation(forKey: "spin") == nil {
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0
-            spin.toValue = -2 * Double.pi
-            spin.duration = 14
-            spin.repeatCount = .infinity
-            imageLayer.add(spin, forKey: "spin")
+        settle()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        watches.forEach(NotificationCenter.default.removeObserver)
+        watches = []
+        guard let window else { return }
+        let clip = enclosingScrollView?.contentView
+        clip?.postsBoundsChangedNotifications = true
+        for (name, object) in [(NSWindow.didChangeOcclusionStateNotification, window), (NSView.boundsDidChangeNotification, clip)] as [(Notification.Name, AnyObject?)] {
+            guard let object else { continue }
+            watches.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in self?.settle() })
         }
     }
+
+    /// Turning only while someone can see it.
+    private(set) static weak var last: SpinningImageView?
+    var turning: Bool { imageLayer.animation(forKey: "spin") != nil }
+
+    private func settle() {
+        let seen = window?.occlusionState.contains(.visible) == true && !visibleRect.isEmpty && !Motion.still
+        guard seen != turning else { return }
+        guard seen else { imageLayer.removeAnimation(forKey: "spin"); return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        (spin.fromValue, spin.toValue, spin.duration, spin.repeatCount) = (0, -2 * Double.pi, 14, .infinity)
+        imageLayer.add(spin, forKey: "spin")
+    }
+
+    /// Changes pace without a jump: the turn goes on from where it is.
+    private func pace(_ speed: Float) {
+        let now = imageLayer.convertTime(CACurrentMediaTime(), from: nil)
+        imageLayer.speed = speed
+        imageLayer.timeOffset = now
+        imageLayer.beginTime = superlayerNow()
+    }
+    private func superlayerNow() -> CFTimeInterval { layer?.convertTime(CACurrentMediaTime(), from: nil) ?? CACurrentMediaTime() }
+
+    override func mouseEntered(with event: NSEvent) { pace(4) }
+    override func mouseExited(with event: NSEvent) { pace(1) }
+    override func mouseDown(with event: NSEvent) { pace(14) }
+    override func mouseUp(with event: NSEvent) { pace(bounds.contains(convert(event.locationInWindow, from: nil)) ? 4 : 1) }
 }
 
 extension GuideWindow {

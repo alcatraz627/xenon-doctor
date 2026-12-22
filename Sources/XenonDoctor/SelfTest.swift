@@ -107,6 +107,23 @@ enum SelfTest {
         check("steam log: relaunch running", GameProbe.steamThinksRunning(in: gp + "[t] AppID 427520 adding PID 3 as a tracked process\r\n", appID: "427520"))
         check("steam log: unknown game", !GameProbe.steamThinksRunning(in: gp, appID: "391540"))
 
+        // An answer from a file is kept while the file stands still and worked out again when it changes.
+        let scrap = FileManager.default.temporaryDirectory.appendingPathComponent("xenon-self-test-\(getpid()).txt")
+        let counted = FileAnswer<Int>()
+        check("file answer: no file", counted.answer(scrap) { $0.count } == nil)
+        try? "one".write(to: scrap, atomically: true, encoding: .utf8)
+        check("file answer: read once", counted.answer(scrap) { $0.count } == 3 && counted.answer(scrap) { $0.count } == 3 && counted.reads == 1)
+        check("file answer: two questions", counted.answer(scrap, "twice") { $0.count * 2 } == 6)
+        try? "three".write(to: scrap, atomically: true, encoding: .utf8)
+        check("file answer: a change is seen", counted.answer(scrap) { $0.count } == 5)
+        try? "".write(to: scrap, atomically: true, encoding: .utf8)
+        check("file answer: an empty file", counted.answer(scrap) { $0.count } == 0)
+        try? FileManager.default.removeItem(at: scrap)
+
+        // Steam's controller log: the last pad it opened; nothing in an empty or broken log.
+        check("steam log: last opened", SteamProbe.opened(in: "[2026-09-05 10:00:00] Controller 0 connected, configuring it now\r\n[x] y\r\n") != nil)
+        check("steam log: empty", SteamProbe.opened(in: "") == nil && SteamProbe.opened(in: "Controller 0 connected, configuring it now") == nil)
+
         // Pad block: the variable set in a process environment line, and the cleared form.
         check("block: set", PadBlock.blocked(inEnvironmentLine: "/x/Game HOME=/Users/a SDL_GAMECONTROLLER_IGNORE_DEVICES=0x054c/0x09cc PATH=/usr/bin"))
         check("block: absent", !PadBlock.blocked(inEnvironmentLine: "/x/Game HOME=/Users/a PATH=/usr/bin"))
@@ -124,7 +141,12 @@ enum SelfTest {
         check("report: left stick", block.leftX > 0.99 && block.leftY > 0.99)
         check("report: right stick centred", abs(block.rightX) < 0.01 && abs(block.rightY) < 0.01)
         check("report: triggers", block.leftTrigger == 1 && block.rightTrigger == 0)
+        // The shortcut for unchanged buttons gives what a full read gives, and the counter bits do not matter.
+        raw[7] = 0x01 | 0xF4; raw[8] = 100
+        let same = raw.withUnsafeMutableBufferPointer { PadBattery.parse($0.baseAddress!, base: 1, last: block) }
+        check("report: unchanged buttons kept", same.buttons == block.buttons && same.leftTrigger < 0.5)
         raw[5] = 0x08; raw[6] = 0; raw[7] = 0                   // hat 8: released, nothing else held
+        check("report: a change is not missed", raw.withUnsafeMutableBufferPointer { PadBattery.parse($0.baseAddress!, base: 1, last: same) }.buttons.isEmpty)
         check("report: hat released", raw.withUnsafeMutableBufferPointer { PadBattery.parse($0.baseAddress!, base: 1) }.buttons.isEmpty)
 
         // Key mapper: Undertale's keys from the pad's state; the stick and the D-pad both move.
@@ -171,6 +193,36 @@ enum SelfTest {
                                         LinkState(.undertale, ok: true, detail: "running", inPlay: true)], takenAt: Date()).menuBar
         check("menu bar: two up, first in order wins", two.links.map { $0.link } == [.pad, .game])
         check("games: playing on any game", ChainSnapshot(links: [LinkState(.factorio, ok: true, detail: "running, reading the pad directly")], takenAt: Date()).playing)
+
+        // Every chord in the table names controls the map can light, and none is dropped.
+        for (chord, _) in KeyMaps.chords(for: .factorio) {
+            let want = chord.components(separatedBy: " + ").count + chord.components(separatedBy: " / ").count - 1
+            check("chord: \(chord)", KeyMaps.controls(inChord: chord).count == want)
+        }
+        check("chord: nothing named", KeyMaps.controls(inChord: "").isEmpty && KeyMaps.controls(inChord: "Lever + ").isEmpty)
+        check("pad: every control has a place", KeyMaps.controls.allSatisfy { PadShape.anchors[$0] != nil })
+
+        // A row's battery: said, charging, out of range, and not said at all.
+        check("charge: battery", Charge(detail: "SQUARE connected, battery 85%") == Charge(percent: 85, charging: false))
+        check("charge: charging", Charge(detail: "SQUARE connected, charging 70%") == Charge(percent: 70, charging: true))
+        check("charge: too much", Charge(percent: 140, charging: false).percent == 100)
+        check("charge: none", Charge(detail: "SQUARE paired, not connected") == nil && Charge(detail: "battery %") == nil && Charge(detail: "") == nil)
+        check("charge: words left", Charge.without("SQUARE connected, battery 85%") == "SQUARE connected" && Charge.without("on") == "on")
+
+        // The chain lights from the radio to what the pointer is over, and no further.
+        let chain = StatusModel()
+        check("chain: nothing lit at rest", !Link.allCases.contains(where: chain.lit))
+        chain.over = .pad
+        check("chain: lit to the pad", Link.allCases.filter(chain.lit) == [.radio, .pad])
+        chain.over = .factorio
+        check("chain: lit to one game", Link.allCases.filter(chain.lit) == [.radio, .pad, .steam, .factorio])
+
+        // The cable: whole while both ends are fine, parted before the first that is not, dead after it.
+        let fine = LinkState(.radio, ok: true, detail: ""), wrong = LinkState(.pad, ok: false, detail: "")
+        check("cable: whole", Cable.Flow.below(0, [fine, fine]) == .live && Cable.Flow.below(1, [fine, fine]) == .live)
+        check("cable: dead past a break", Cable.Flow.below(1, [fine, wrong, fine]) == .dead && Cable.Flow.below(2, [fine, wrong, fine]) == .dead)
+        if case .broken = Cable.Flow.below(0, [fine, wrong]) {} else { failures.append("cable: parted before the break") }
+        check("cable: not known yet", Cable.Flow.below(1, [nil, fine]) == .unknown && Cable.Flow.below(0, []) == .unknown)
 
         // Chain text: a broken link prints its button.
         let snap = ChainSnapshot(links: [

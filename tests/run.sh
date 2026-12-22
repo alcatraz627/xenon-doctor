@@ -5,7 +5,7 @@
 #   tests/run.sh --no-live  skip the live launch (a Mac where a copy must keep running)
 #
 # 1. --self-test: the decision logic (parser, pad lookup, classifier, updater, shortcuts).
-# 2. --snapshot: every surface drawn for three chain states in light and dark. Read the
+# 2. --snapshot: every surface drawn in each state, lit and at rest, in light and dark. Read the
 #    PNGs it prints the folder of; a missing or collapsed image fails here.
 # 3. Live: launches the built app with --no-repairs (so launchd, Steam and the key
 #    mapper are left alone), checks it stays up, that a second launch hands over to it
@@ -28,7 +28,7 @@ echo "-- snapshots"
 SNAP="${TMPDIR:-/tmp}/xenon-snapshots"
 if "${BIN}" --snapshot "${SNAP}"; then
     n=$(find "${SNAP}" -name '*.png' -size +2k | wc -l | tr -d ' ')
-    if [[ "${n}" -ge 46 ]]; then ok "${n} snapshots in ${SNAP}"; else fail "only ${n} snapshots drawn"; fi
+    if [[ "${n}" -ge 94 ]]; then ok "${n} snapshots in ${SNAP}"; else fail "only ${n} snapshots drawn"; fi
 else
     fail "snapshot"
 fi

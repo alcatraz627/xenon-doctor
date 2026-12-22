@@ -42,11 +42,14 @@ struct WindowBar: View {
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        SettingsKit.TopBar(Xenon.facts, state: state, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
+        SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
                            look: prefs.kitLook, size: prefs.kitSize, icon: { LivePads(model: model) },
                            back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true) })
             .environment(\.settingsKitScale, prefs.textSize.scale)
     }
+
+    /// The state's own colour, as the menu bar icon has it.
+    private var tone: Color { model.snapshot.map { Color(nsColor: $0.severity.color) } ?? .secondary }
 
     /// The worst thing, in a word or two.
     private var state: String {
