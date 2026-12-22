@@ -97,6 +97,8 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         let own = Tab.allCases.contains { $0.page.id == id }
         if !own, let item = tabs.tabViewItems.last, item.view == nil || !(item.view is NSHostingView<WindowPage>) {
             item.view = NSHostingView(rootView: WindowPage(model: model, place: place))
+            // It is made while the place is still changing, too late to be told of that change.
+            DispatchQueue.main.async { [place] in place.objectWillChange.send() }
         }
         tabs.selectTabViewItem(withIdentifier: own ? id : "pages")
     }
@@ -155,6 +157,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         backdrop.blendingMode = .behindWindow
         backdrop.state = .active
         let bar = NSHostingView(rootView: WindowBar(model: model, place: place))
+        bar.safeAreaRegions = []   // the bar leaves room for the title bar itself
         let tv = makeTabs()
         for v in [bar, tv] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false

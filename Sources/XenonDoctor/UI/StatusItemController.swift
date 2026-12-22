@@ -211,7 +211,8 @@ final class StatusItemController: NSObject {
     private func openPanel() {
         guard let button = item.button else { return }
         refresh()
-        let host = NSHostingController(rootView: PanelView(model: model))
+        let host = NSHostingController(rootView: PanelView(model: model)
+            .background(SettingsKit.FirstFocus().frame(width: 0, height: 0).accessibilityHidden(true)))
         host.sizingOptions = [.preferredContentSize]
         panel.contentViewController = host
         panel.anchor(below: button)

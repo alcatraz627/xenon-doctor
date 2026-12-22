@@ -23,6 +23,8 @@ with its zip, which the app's update row installs.
 
 ### Fixed
 - Holding R2 alone skips text in Undertale. It waited for another button before.
+- A click in the app's own window closes the panel too. Before, only a click in another app did.
+- The panel opens with no ring round its first button.
 
 ## 0.6.0 (2026-12-22)
 
