@@ -36,7 +36,12 @@ struct SteamProbe: Probe {
 
     /// True when Steam's controller log shows it configured a pad after `since`.
     static func openedPad(since: Date) -> Bool {
-        guard let text = try? String(contentsOf: SteamPaths.controllerUILog, encoding: .utf8) else { return false }
+        (lastOpened.answer(SteamPaths.controllerUILog) { opened(in: $0) } ?? nil).map { $0 >= since } ?? false
+    }
+    private static let lastOpened = FileAnswer<Date?>()
+
+    /// When Steam last configured a pad, by its controller log.
+    static func opened(in text: String) -> Date? {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HH:mm:ss"
         fmt.timeZone = .current
@@ -44,12 +49,9 @@ struct SteamProbe: Probe {
         for line in text.split(whereSeparator: { $0.isNewline }).reversed() {
             guard line.contains("Controller 0 connected, configuring it now") else { continue }
             let stamp = line.dropFirst().prefix(19)
-            if let d = fmt.date(from: String(stamp)) {
-                if d >= since { return true }
-                return false
-            }
+            if let d = fmt.date(from: String(stamp)) { return d }
         }
-        return false
+        return nil
     }
 
     func read() -> LinkState {

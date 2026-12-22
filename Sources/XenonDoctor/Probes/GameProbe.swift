@@ -17,24 +17,20 @@ struct GameProbe: Probe {
         let name = "appmanifest_\(game.steamAppID).acf"
         var libraries = [SteamPaths.root.appendingPathComponent("steamapps")]
         let listing = SteamPaths.root.appendingPathComponent("steamapps/libraryfolders.vdf")
-        if let text = try? String(contentsOf: listing, encoding: .utf8),
-           let root = try? KeyValues.parse(text),
-           let folders = root.child("libraryfolders") {
-            for entry in folders.children {
-                if let path = entry.get(path: ["path"]) {
-                    libraries.append(URL(fileURLWithPath: path).appendingPathComponent("steamapps"))
-                }
-            }
-        }
+        libraries += folders.answer(listing) { text in
+            let entries = (try? KeyValues.parse(text))?.child("libraryfolders")?.children ?? []
+            return entries.compactMap { $0.get(path: ["path"]) }.map { URL(fileURLWithPath: $0).appendingPathComponent("steamapps") }
+        } ?? []
         return libraries.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(name).path) }
     }
 
     /// Steam lists the game as running in its process log until it sees the exit.
     static func steamThinksRunning(_ game: Game) -> Bool {
         let log = SteamPaths.logs.appendingPathComponent("gameprocess_log.txt")
-        guard let text = try? String(contentsOf: log, encoding: .utf8) else { return false }
-        return steamThinksRunning(in: text, appID: game.steamAppID)
+        return processLog.answer(log, game.steamAppID) { steamThinksRunning(in: $0, appID: game.steamAppID) } ?? false
     }
+    private static let folders = FileAnswer<[URL]>()
+    private static let processLog = FileAnswer<Bool>()
 
     /// Steam's logs end lines with CR LF, which Swift reads as one character, so the split
     /// is on any newline; splitting on "\n" made the whole file one line and the launch

@@ -35,16 +35,13 @@ enum FactorioConfig {
 
     static var wanted: [Line] { [inputMethod] + chords }
 
-    static func controllerEnabled() -> Bool {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
-        return value(in: text, section: inputMethod.section, key: inputMethod.key) == inputMethod.value
-    }
+    static func controllerEnabled() -> Bool { !missing().contains(inputMethod) }
 
     /// The wanted lines the file does not carry yet, so the row can name them.
     static func missing() -> [Line] {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return wanted }
-        return wanted.filter { value(in: text, section: $0.section, key: $0.key) != $0.value }
+        checked.answer(file) { text in wanted.filter { value(in: text, section: $0.section, key: $0.key) != $0.value } } ?? wanted
     }
+    private static let checked = FileAnswer<[Line]>()
 
     /// The live value of a key in a section; nil when the line is missing or commented
     /// out, which Factorio treats as its default.

@@ -19,12 +19,14 @@ enum Pin {
 
     /// Keys whose value is missing or wrong, as "path=expected". Empty means pinned.
     static func check() -> [String] {
-        guard let url = SteamPaths.localConfig(),
-              let text = try? String(contentsOf: url, encoding: .utf8),
-              let root = try? KeyValues.parse(text),
-              let store = root.child("UserLocalConfigStore") else {
-            return ["localconfig.vdf unreadable"]
-        }
+        let unreadable = ["localconfig.vdf unreadable"]
+        guard let url = SteamPaths.localConfig() else { return unreadable }
+        return checked.answer(url) { missing(in: $0) ?? unreadable } ?? unreadable
+    }
+    private static let checked = FileAnswer<[String]>()
+
+    private static func missing(in text: String) -> [String]? {
+        guard let root = try? KeyValues.parse(text), let store = root.child("UserLocalConfigStore") else { return nil }
         var missing: [String] = []
         for (path, want) in keys where store.get(path: path) != want {
             missing.append(path.joined(separator: "/") + "=" + want)
