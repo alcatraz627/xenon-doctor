@@ -118,7 +118,7 @@ enum RepairKind: String, CaseIterable {
 /// What one link looks like right now: fine, or broken with the one button that fixes it.
 /// `hint` is the full sentence for a person, shown in the window. `brief` is its one-line
 /// form for the menu; when a probe gives none, the menu shows the hint's first clause.
-struct LinkState {
+struct LinkState: Equatable {
     let link: Link
     let ok: Bool
     let detail: String
@@ -236,6 +236,8 @@ struct Chain {
     /// the rows or spawn a new stuck thread every five seconds.
     private static var inFlight = Set<Link>()
     private static var lastGood = [Link: LinkState]()
+    /// Probes that ran out of time and have not come back, so each is logged once.
+    private static var silent = Set<Link>()
     private static let lock = NSLock()
     static let probeTimeout: TimeInterval = 6
 
@@ -277,6 +279,10 @@ struct Chain {
         }
         _ = group.wait(timeout: .now() + Chain.probeTimeout)
         Chain.lock.lock()
+        let out = Chain.inFlight.intersection(probes.map(\.link).filter { fresh[$0] == nil })
+        for link in out.subtracting(Chain.silent) { Trace.faults.error("\(link.rawValue, privacy: .public) has not answered for \(Chain.probeTimeout, privacy: .public) s") }
+        for link in Chain.silent.subtracting(out) { Trace.faults.notice("\(link.rawValue, privacy: .public) answers again") }
+        Chain.silent = out
         let links = Link.allCases.map { link in
             fresh[link] ?? Chain.lastGood[link].map { Chain.stale($0) } ?? Chain.notAnswering(link)
         }
@@ -329,6 +335,20 @@ struct Chain {
         LinkState(.factorio, ok: true, detail: "not running", idle: true),
         LinkState(.undertale, ok: true, detail: "not running", idle: true),
     ], takenAt: Date().addingTimeInterval(-300))
+
+    /// A pad nearly flat, and a game with something to set up.
+    static let demoLow = ChainSnapshot(links: [
+        LinkState(.radio, ok: true, detail: "on"),
+        LinkState(.pad, ok: true, detail: "CIRCLE connected, battery 15%"),
+        LinkState(.steam, ok: true, detail: "not running (starts with the game)", idle: true),
+        LinkState(.game, ok: true, detail: "not running", idle: true),
+        LinkState(.factorio, ok: false, detail: "set to keyboard and mouse input", repair: .enableFactorioPad,
+                  hint: "Factorio only listens to a pad when its input method is set to game controller. One click sets it, and binds copy, paste, search and undo to the pad.",
+                  brief: "Input method is keyboard; one click sets it"),
+        LinkState(.undertale, ok: false, detail: "pad cannot press its keys yet", repair: .openAccessibility,
+                  hint: "Undertale cannot read a pad on a Mac, so Xenon Doctor presses keys for it. Turn on Xenon Doctor in the Accessibility list, then come back.",
+                  brief: "Switch Xenon Doctor on in the Accessibility list"),
+    ], takenAt: Date().addingTimeInterval(-20))
 
     /// A screenshot aid: the all-green, game-running picture without launching a game.
     static let demoPlaying = ChainSnapshot(links: [

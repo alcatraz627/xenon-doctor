@@ -28,8 +28,12 @@ struct RadioProbe: Probe {
 
     private static var prompter: CBCentralManager?
 
+    /// Off in the modes that only look at the app itself; those must never raise a question.
+    static var mayAsk = true
+
     /// Makes macOS show the Bluetooth prompt: creating a central manager is the trigger.
     static func askPermission() {
+        guard mayAsk else { return }
         DispatchQueue.main.async { if prompter == nil { prompter = CBCentralManager(delegate: nil, queue: nil) } }
     }
 
