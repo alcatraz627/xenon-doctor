@@ -58,6 +58,7 @@ XenonDoctor --repair K        # one repair, then the whole chain again (--help l
 XenonDoctor --check-update    # compare this build with the latest GitHub release
 XenonDoctor --update          # install the latest release over this app and exit
 XenonDoctor --snapshot DIR    # draw every surface to PNGs, light and dark, touching nothing else
+XenonDoctor --measure SURFACE SECONDS [--pad]   # what one surface costs: processor, wake-ups, memory
 ```
 
 Before calling a change done, run `tests/run.sh`: the self-test, the snapshots, and a live launch that leaves launchd and Steam alone.
