@@ -1,29 +1,55 @@
 import AppKit
 import ClaudeMacKit
+import Combine
+import SwiftUI
 
-/// The one window: four tabs. Status mirrors the menu with room for the full hints and
-/// the same buttons, Tester is the live pad schematic, Controller map is what each
-/// control does per game, Guide is the Stratos Xenon guide.
-/// The menu stays the fast path; this is where a person reads when something is wrong.
+/// Where the window is: a tab, or a page of its Settings tab.
+final class WindowPlace: ObservableObject {
+    @Published var id: String
+    init(_ id: String = "status") { self.id = id }
+}
+
+/// The app's one window: the banner, then its tabs. Status mirrors the menu with room for
+/// the full hints and the same buttons, Tester is the live pad schematic, Controller map
+/// is what each control does per game, Guide is the Stratos Xenon guide, then Settings
+/// and About. The menu stays the fast path; this is where a person reads when something
+/// is wrong. The first four are drawn with AppKit, the rest with SwiftUI.
 final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
-    enum Tab: Int { case status = 0, tester = 1, map = 2, guide = 3 }
+    enum Tab: Int, CaseIterable {
+        case status = 0, tester = 1, map = 2, guide = 3
+        var page: SettingsKit.Page {
+            switch self {
+            case .status: return .init("status", "Status", "checklist", .green)
+            case .tester: return .init("tester", "Button tester", "gamecontroller", .blue)
+            case .map: return .init("map", "Controller map", "point.topleft.down.to.point.bottomright.curvepath", .orange)
+            case .guide: return .init("guide", "Controller guide", "book", .brown)
+            }
+        }
+    }
+    static let pages = Tab.allCases.map(\.page) + [.init("about", "About", "info.circle", .indigo)]
+    static let settings = SettingsPage.allCases.map { SettingsKit.Page($0.rawValue, $0.title, $0.symbol, $0.tint) }
+    /// What Ctrl-Tab and Cmd with a digit go through, in the order the bar shows them.
+    private static var order: [String] { Tab.allCases.map(\.page.id) + ["settings", "about"] }
 
-    /// Every way of reaching a tab lands here, mouse clicks included. The tester and the
-    /// map poll only while shown, so the one that stops itself when hidden must be
-    /// restarted from the tab view's own callback, not only from the menu and Cmd keys.
+    /// Every way of reaching a tab lands here. The tester and the map poll only while
+    /// shown, so the one that stops itself when hidden must be restarted from here.
     func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
-        guard let item = item, let tab = Tab(rawValue: tabView.indexOfTabViewItem(item)) else { return }
+        guard let id = item?.identifier as? String, let tab = Tab.allCases.first(where: { $0.page.id == id }) else { return }
         started(tab)
     }
 
+    private let model: XenonModel
+    private let place = WindowPlace()
+    private var placeWatch: AnyCancellable?
     private var window: NSWindow?
     fileprivate var tabs: NSTabView?
-    private var picker: NSSegmentedControl?
     /// Told when the window opens or closes, so the read timer can change pace.
     var onVisibilityChange: (() -> Void)?
     private let status = StatusPane()
     fileprivate let tester = TesterPane()
     fileprivate let map = MapPane()
+
+    init(model: XenonModel) { self.model = model }
 
     /// Called with the repair a Status-tab button asks for; the menu controller runs it.
     var onRepair: ((RepairKind) -> Void)? {
@@ -47,29 +73,32 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         status.update(snap, busy: busy, arrived: arrived, checking: checking)
     }
 
-    func show(_ tab: Tab) {
-        Trace.log("show \(tab) window=\(window == nil ? "nil" : "built")")
+    func show(_ tab: Tab) { show(tab.page.id) }
+
+    /// Settings is a tab of the one window, on the page that was open last.
+    func showSettings() { show(SettingsKit.settingsPage(in: Self.settings)) }
+
+    private func show(_ id: String) {
         if window == nil { build() }
-        Trace.log("built; tabs=\(tabs?.numberOfTabViewItems ?? -1)")
-        select(tab.rawValue)
-        started(tab)
+        place.id = id
         GuideWindow.center(window!)
         // While the window is open the app is in the Dock and the app switchers.
         MainActor.assumeIsolated { DockPresence.windowOpened() }
         window?.makeKeyAndOrderFront(nil)
+        // A tab that was already chosen is not chosen again, and its timer stopped with the window.
+        if let tab = Tab.allCases.first(where: { $0.page.id == id }) { started(tab) }
         onVisibilityChange?()
-        Trace.log("ordered front; visible=\(window?.isVisible ?? false) frame=\(window?.frame ?? .zero) selected=\(tabs?.selectedTabViewItem?.label ?? "none")")
+        Trace.log("ordered front; visible=\(window?.isVisible ?? false) frame=\(window?.frame ?? .zero) place=\(id)")
     }
 
-    /// Shows one tab and keeps the segmented control in step with it.
-    fileprivate func select(_ i: Int) {
-        tabs?.selectTabViewItem(at: i)
-        picker?.selectedSegment = i
-    }
-
-    @objc private func picked(_ sender: NSSegmentedControl) {
-        select(sender.selectedSegment)
-        if let t = Tab(rawValue: sender.selectedSegment) { started(t) }
+    /// Shows what `place` names. The pages that are not AppKit's share one tab.
+    private func went(to id: String) {
+        guard let tabs else { return }
+        let own = Tab.allCases.contains { $0.page.id == id }
+        if !own, let item = tabs.tabViewItems.last, item.view == nil || !(item.view is NSHostingView<WindowPage>) {
+            item.view = NSHostingView(rootView: WindowPage(model: model, place: place))
+        }
+        tabs.selectTabViewItem(withIdentifier: own ? id : "pages")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -79,12 +108,15 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
 
     /// Cycles tabs from the keyboard: Ctrl-Tab forward, Ctrl-Shift-Tab back.
     func step(_ delta: Int) {
-        guard let tv = tabs else { return }
-        let n = tv.numberOfTabViewItems
-        let cur = tv.indexOfTabViewItem(tv.selectedTabViewItem ?? tv.tabViewItem(at: 0))
-        let next = ((cur + delta) % n + n) % n
-        select(next)
-        if let t = Tab(rawValue: next) { started(t) }
+        let now = Self.settings.contains { $0.id == place.id } ? "settings" : place.id
+        let n = Self.order.count, i = Self.order.firstIndex(of: now) ?? 0
+        pick(((i + delta) % n + n) % n)
+    }
+
+    /// The tab at a place in the bar, for Cmd with a digit.
+    fileprivate func pick(_ i: Int) {
+        guard Self.order.indices.contains(i) else { return }
+        place.id = Self.order[i] == "settings" ? SettingsKit.settingsPage(in: Self.settings) : Self.order[i]
     }
 
     /// The tabs that poll the pad start their timers when shown; each stops itself when hidden.
@@ -98,8 +130,10 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         map.select(game)
     }
 
+    private static let size = NSSize(width: 720, height: 700)
+
     private func build() {
-        let w = DoctorPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 640),
+        let w = DoctorPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
         w.owner = self
@@ -107,91 +141,74 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
         w.title = "Xenon Doctor"
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
-        w.minSize = NSSize(width: 560, height: 480)
+        w.minSize = NSSize(width: 620, height: 500)
         MainActor.assumeIsolated { DockPresence.decorate(w) }
-        w.contentView = DoctorWindow.content(tabs: makeTabs(), owner: self)
+        w.contentView = content()
         window = w
     }
 
-    /// The layers: a translucent backdrop under a see-through title bar, the tab picker
-    /// on it, and the tab's own content (solid cards on Status) below.
-    private static func content(tabs tv: NSTabView, owner: DoctorWindow?) -> NSView {
-        let backdrop = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 640, height: 640))
+    /// The layers: a translucent backdrop under a see-through title bar, the banner and
+    /// the tabs on it, and the tab's own content (solid cards on Status) below.
+    private func content() -> NSView {
+        let backdrop = NSVisualEffectView(frame: NSRect(origin: .zero, size: Self.size))
         backdrop.material = .underWindowBackground
         backdrop.blendingMode = .behindWindow
         backdrop.state = .active
-        let seg = NSSegmentedControl(labels: ["Status", "Button tester", "Controller map", "Controller guide"],
-                                     trackingMode: .selectOne, target: owner, action: #selector(picked(_:)))
-        seg.selectedSegment = 0
-        seg.translatesAutoresizingMaskIntoConstraints = false
-        tv.translatesAutoresizingMaskIntoConstraints = false
-        backdrop.addSubview(seg)
-        backdrop.addSubview(tv)
+        let bar = NSHostingView(rootView: WindowBar(model: model, place: place))
+        let tv = makeTabs()
+        for v in [bar, tv] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            backdrop.addSubview(v)
+        }
+        bar.setContentHuggingPriority(.required, for: .vertical)
+        bar.setContentCompressionResistancePriority(.required, for: .vertical)
         NSLayoutConstraint.activate([
-            seg.topAnchor.constraint(equalTo: backdrop.topAnchor, constant: 36),
-            seg.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
-            tv.topAnchor.constraint(equalTo: seg.bottomAnchor, constant: 10),
+            bar.topAnchor.constraint(equalTo: backdrop.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
+            tv.topAnchor.constraint(equalTo: bar.bottomAnchor),
             tv.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
             tv.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
             tv.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor),
         ])
-        owner?.picker = seg
+        placeWatch = place.$id.sink { [weak self] id in self?.went(to: id) }
         return backdrop
     }
 
     private func makeTabs() -> NSTabView {
-        let tv = NSTabView(frame: NSRect(x: 0, y: 0, width: 640, height: 640))
+        let tv = NSTabView(frame: NSRect(origin: .zero, size: Self.size))
         tv.tabViewType = .noTabsNoBorder
         tv.drawsBackground = false
         tv.delegate = self
-
-        let statusItem = NSTabViewItem(identifier: "status")
-        statusItem.label = "Status"
-        statusItem.view = status.scrollView()
-        tv.addTabViewItem(statusItem)
-
-        let testerItem = NSTabViewItem(identifier: "tester")
-        testerItem.label = "Button tester"
-        testerItem.view = tester
-        tv.addTabViewItem(testerItem)
-
-        let mapItem = NSTabViewItem(identifier: "map")
-        mapItem.label = "Controller map"
-        mapItem.view = map
-        tv.addTabViewItem(mapItem)
-
-        let guideItem = NSTabViewItem(identifier: "guide")
-        guideItem.label = "Controller guide"
-        guideItem.view = GuideWindow.scrollView()
-        tv.addTabViewItem(guideItem)
-
+        let views: [Tab: NSView] = [.status: status.scrollView(), .tester: tester, .map: map, .guide: GuideWindow.scrollView()]
+        for t in Tab.allCases {
+            let item = NSTabViewItem(identifier: t.page.id)
+            item.label = t.page.title
+            item.view = views[t]
+            tv.addTabViewItem(item)
+        }
+        tv.addTabViewItem(NSTabViewItem(identifier: "pages"))   // filled when first shown
         tabs = tv
         return tv
     }
 
-    /// The Status tab alone at a given size, drawn from a snapshot, for `--snapshot`.
-    static func statusView(_ snap: ChainSnapshot?, size: NSSize, busy: RepairKind? = nil,
-                           arrived: [Link: LinkState] = [:], checking: Bool = false) -> NSView {
-        let pane = StatusPane()
-        let tv = NSTabView(frame: NSRect(origin: .zero, size: size))
-        tv.tabViewType = .noTabsNoBorder
-        tv.drawsBackground = false
-        let item = NSTabViewItem(identifier: "status")
-        item.view = pane.scrollView()
-        tv.addTabViewItem(item)
-        let root = content(tabs: tv, owner: nil)
+    /// The whole window at one place, drawn from the model, for `--snapshot`.
+    static func view(model: XenonModel, place id: String, size: NSSize = size) -> NSView {
+        let w = DoctorWindow(model: model)
+        w.place.id = id
+        let root = w.content()
         root.frame = NSRect(origin: .zero, size: size)
-        pane.update(snap, busy: busy, arrived: arrived, checking: checking)
+        w.update(model.snapshot, busy: model.busy, arrived: model.arrived, checking: model.checking)
         root.layoutSubtreeIfNeeded()
-        objc_setAssociatedObject(root, &statusKey, pane, .OBJC_ASSOCIATION_RETAIN)
+        objc_setAssociatedObject(root, &ownerKey, w, .OBJC_ASSOCIATION_RETAIN)
         return root
     }
 }
 
-private var statusKey = 0
+private var ownerKey = 0
 
 /// The window itself, for the keys only it knows: Ctrl-Tab between tabs and Cmd-1 to
-/// Cmd-4. Cmd-W is also here, and in the app menu (the kit's AppMenu).
+/// Cmd-6. Cmd-W is also here, and in the app menu (the kit's AppMenu).
 final class DoctorPanel: NSWindow {
     weak var owner: DoctorWindow?
 
@@ -208,9 +225,8 @@ final class DoctorPanel: NSWindow {
             owner?.step(flags.contains(.shift) ? -1 : 1)
             return true
         }
-        if flags == .command, let n = Int(key), (1...4).contains(n) {
-            owner?.select(n - 1)
-            if let t = DoctorWindow.Tab(rawValue: n - 1) { owner?.started(t) }
+        if flags == .command, let n = Int(key), (1...6).contains(n) {
+            owner?.pick(n - 1)
             return true
         }
         return super.performKeyEquivalent(with: event)

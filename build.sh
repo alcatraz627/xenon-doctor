@@ -62,7 +62,14 @@ fi
 # same app after an update, so the Accessibility switch the Undertale row needs stays
 # on; an ad-hoc signature changes with every build and the switch silently stops working.
 IDENTITY="${XENON_SIGN_IDENTITY:-Xenon Doctor}"
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "\"${IDENTITY}\""; then
+HAVE_CERT=0
+security find-identity -v -p codesigning 2>/dev/null | grep -q "\"${IDENTITY}\"" && HAVE_CERT=1
+# The widget is signed first and the app around it after. The app runs without it if it fails.
+if [[ "${CONFIG}" == "release" ]]; then
+    if [[ "${HAVE_CERT}" -eq 1 ]]; then export W_SIGN="${IDENTITY}"; fi
+    Widget/build-widget.sh "${APP_DIR}" || { rm -rf "${APP_DIR}/Contents/PlugIns"; echo "[build] WARN: widget not built"; }
+fi
+if [[ "${HAVE_CERT}" -eq 1 ]]; then
     codesign --force --sign "${IDENTITY}" "${APP_DIR}" >/dev/null 2>&1 || codesign --force --sign - "${APP_DIR}" >/dev/null 2>&1 || true
     echo "[build] signed as ${IDENTITY}"
 else

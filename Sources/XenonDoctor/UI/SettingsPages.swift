@@ -2,120 +2,87 @@ import AppKit
 import ClaudeMacKit
 import SwiftUI
 
-/// The Settings window: the shared shell from ClaudeMacKit (live header, pages, theme and
-/// size at the foot), with one grouped form per page.
-final class SettingsWindow: NSObject, NSWindowDelegate {
-    enum Page: String, CaseIterable, Identifiable {
-        case general, appearance, updates, keyboard, about
-        var id: String { rawValue }
-        var title: String { rawValue.capitalized }
-        var symbol: String {
-            switch self {
-            case .general: return "gearshape.fill"
-            case .appearance: return "paintbrush.fill"
-            case .updates: return "arrow.down.circle.fill"
-            case .keyboard: return "keyboard.fill"
-            case .about: return "info.circle.fill"
-            }
-        }
-        var tint: Color {
-            switch self {
-            case .general: return .gray
-            case .appearance: return .blue
-            case .updates: return .green
-            case .keyboard: return .orange
-            case .about: return .indigo
-            }
+/// The pages of the window's Settings tab.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, appearance, updates, keyboard
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape.fill"
+        case .appearance: return "paintbrush.fill"
+        case .updates: return "arrow.down.circle.fill"
+        case .keyboard: return "keyboard.fill"
         }
     }
-
-    private var window: NSWindow?
-    private let model: XenonModel
-    private let selection = PageSelection()
-
-    init(model: XenonModel) { self.model = model }
-
-    func show(_ page: Page = .general) {
-        selection.page = page
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                             backing: .buffered, defer: false)
-            w.title = "Xenon Doctor Settings"
-            w.titlebarAppearsTransparent = true
-            w.isReleasedWhenClosed = false
-            w.minSize = NSSize(width: 600, height: 400)
-            w.delegate = self
-            w.contentViewController = NSHostingController(rootView: SettingsView(model: model, selection: selection))
-            w.setContentSize(NSSize(width: 720, height: 540))
-            MainActor.assumeIsolated { DockPresence.decorate(w) }
-            window = w
+    var tint: Color {
+        switch self {
+        case .general: return .gray
+        case .appearance: return .blue
+        case .updates: return .green
+        case .keyboard: return .orange
         }
-        GuideWindow.center(window!)
-        MainActor.assumeIsolated { DockPresence.windowOpened() }
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    var isVisible: Bool { window?.isVisible ?? false }
-
-    func windowWillClose(_ notification: Notification) {
-        MainActor.assumeIsolated { DockPresence.windowClosed() }
-    }
-
-    /// The view alone, for `--snapshot`.
-    static func view(model: XenonModel, page: Page) -> some View {
-        let s = PageSelection()
-        s.page = page
-        return SettingsView(model: model, selection: s)
     }
 }
 
-final class PageSelection: ObservableObject {
-    @Published var page: SettingsWindow.Page? = .general
-}
-
-struct SettingsView: View {
-    @ObservedObject var model: XenonModel
-    @ObservedObject var selection: PageSelection
-    @ObservedObject var prefs = Prefs.shared
-
+enum Xenon {
     static let facts = SettingsKit.Facts(
         name: "Xenon Doctor", line: "Two pads, four games, one click to fix",
         version: Updater.currentVersion, repo: URL(string: "https://github.com/\(Updater.repo)")!,
         places: [.init("App", "app", Bundle.main.bundlePath),
                  .init("Pads", "gamecontroller", Pads.userFile.path),
                  .init("Settings", "gearshape", "~/Library/Preferences/\(Bundle.main.bundleIdentifier ?? "XenonDoctor").plist")])
+}
+
+/// The top of the window: the banner with the pads, the state, theme, size and what the
+/// app costs, and the tabs.
+struct WindowBar: View {
+    @ObservedObject var model: XenonModel
+    @ObservedObject var place: WindowPlace
+    @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        SettingsKit.Shell(Self.facts, pages: SettingsWindow.Page.allCases.map { .init($0.rawValue, $0.title, $0.symbol, $0.tint) },
-                          chosen: Binding(get: { (selection.page ?? .general).rawValue }, set: { selection.page = .init(rawValue: $0) }),
-                          look: look, size: size, icon: { LivePads(model: model) }, back: { shapes }) { id in
-            Group {
-                switch SettingsWindow.Page(rawValue: id) ?? .general {
+        SettingsKit.TopBar(Xenon.facts, state: state, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
+                           look: prefs.kitLook, size: prefs.kitSize, icon: { LivePads(model: model) },
+                           back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true) })
+            .environment(\.settingsKitScale, prefs.textSize.scale)
+    }
+
+    /// The worst thing, in a word or two.
+    private var state: String {
+        guard let s = model.snapshot else { return "Checking" }
+        if s.playing { return ChainSnapshot.playingLine }
+        let word = s.severity.word
+        return word.prefix(1).uppercased() + word.dropFirst()
+    }
+}
+
+/// The tabs drawn with SwiftUI: the pages of Settings, and About.
+struct WindowPage: View {
+    @ObservedObject var model: XenonModel
+    @ObservedObject var place: WindowPlace
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        Group {
+            if place.id == "about" {
+                // The shapes are in the banner just above.
+                SettingsKit.About(Xenon.facts, icon: { LivePads(model: model) }, back: { Color.clear }) { updater }
+            } else {
+                switch SettingsPage(rawValue: place.id) ?? .general {
                 case .general: GeneralPage()
-                case .appearance: AppearancePage(model: model, look: look, size: size)
+                case .appearance: AppearancePage(model: model, look: prefs.kitLook, size: prefs.kitSize)
                 case .updates: UpdatesPage(model: model)
                 case .keyboard: KeyboardPage()
-                case .about:
-                    SettingsKit.About(Self.facts, icon: { LivePads(model: model) }, back: { shapes }) { updater }
                 }
             }
-            .font(.system(size: 13 * prefs.textSize.scale))
-            .scrollContentBackground(.hidden)   // a form paints its own, a shade off the page
         }
+        .font(.system(size: 13 * prefs.textSize.scale))
+        .scrollContentBackground(.hidden)   // a form paints its own, a shade off the window
         .environment(\.settingsKitScale, prefs.textSize.scale)
-        .frame(minWidth: 640 * prefs.textSize.scale, minHeight: 420 * prefs.textSize.scale)
-    }
-
-    private var look: Binding<SettingsKit.Look> {
-        Binding(get: { .init(rawValue: prefs.look.rawValue) ?? .system }, set: { prefs.look = .init(rawValue: $0.rawValue) ?? .system })
-    }
-    private var size: Binding<SettingsKit.Size> {
-        Binding(get: { .init(rawValue: prefs.textSize.rawValue) ?? .medium }, set: { prefs.textSize = .init(rawValue: $0.rawValue) ?? .medium })
-    }
-
-    private var shapes: some View {
-        PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .id(place.id).transition(.opacity)
+        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.14), value: place.id)
     }
 
     /// The app's own updater, which also installs what it finds.
@@ -219,7 +186,7 @@ struct AppearancePage: View {
                     LabeledContent { SettingsKit.LookPicker($look) } label: { Label("Theme", systemImage: "circle.lefthalf.filled") }
                         .help("System follows the Mac's light or dark setting")
                     LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }
-                    Text("Applies to the panel, the hover card, the Status tab and this window.")
+                    Text("Applies to the panel, the hover card and this window.")
                         .font(.caption).foregroundStyle(.secondary)
                 } header: {
                     Label("Look", systemImage: "paintbrush.fill").foregroundStyle(.blue)
@@ -296,7 +263,7 @@ struct KeyboardPage: View {
         ("Cmd-,", "Settings"),
         ("Cmd-Q", "Quit Xenon Doctor"),
         ("Cmd-W", "Close the window"),
-        ("Cmd-1 to Cmd-4", "Pick a tab in the window"),
+        ("Cmd-1 to Cmd-6", "Pick a tab in the window"),
         ("Ctrl-Tab", "Next tab; with Shift, the one before"),
         ("Esc", "Close the panel"),
     ]
@@ -352,5 +319,15 @@ struct KeyboardPage: View {
             problem = nil
             drafts[a] = nil
         }
+    }
+}
+
+extension Prefs {
+    /// The theme and the size as the shared pickers hold them.
+    var kitLook: Binding<SettingsKit.Look> {
+        Binding(get: { .init(rawValue: self.look.rawValue) ?? .system }, set: { self.look = .init(rawValue: $0.rawValue) ?? .system })
+    }
+    var kitSize: Binding<SettingsKit.Size> {
+        Binding(get: { .init(rawValue: self.textSize.rawValue) ?? .medium }, set: { self.textSize = .init(rawValue: $0.rawValue) ?? .medium })
     }
 }

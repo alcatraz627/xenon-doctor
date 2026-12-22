@@ -11,8 +11,7 @@ import SwiftUI
 final class StatusItemController: NSObject {
     private let item: NSStatusItem
     let model = XenonModel()
-    private let doctor = DoctorWindow()
-    private lazy var settings = SettingsWindow(model: model)
+    private lazy var doctor = DoctorWindow(model: model)
     let updater = Updater()
 
     private let panel = AnchoredPanel(interactive: true)
@@ -21,6 +20,7 @@ final class StatusItemController: NSObject {
         self?.closePanel()
     }
     private var hoverWork: DispatchWorkItem?
+    private var widget: DesktopWidget?
 
     private var timer: Timer?
     private var busy = false
@@ -69,6 +69,7 @@ final class StatusItemController: NSObject {
         }
 
         paintGlyph(nil)
+        MainActor.assumeIsolated { widget = DesktopWidget(model: model) }
         refresh()
         schedule()
         // A pad arriving or leaving re-reads the rows at once, so the glyph never trails it.
@@ -80,8 +81,8 @@ final class StatusItemController: NSObject {
         model.lastUpdateCheck = updater.lastCheck
     }
 
-    /// Someone is looking when the panel or a window is up.
-    private var looking: Bool { panel.isVisible || doctor.isVisible || settings.isVisible }
+    /// Someone is looking when the panel or the window is up.
+    private var looking: Bool { panel.isVisible || doctor.isVisible }
 
     /// Restarts the read timer at the pace that fits: every 5 s while looking, every
     /// minute otherwise, with a tolerance so macOS can batch the wake-ups.
@@ -270,7 +271,7 @@ final class StatusItemController: NSObject {
 
     @objc func openSettings() {
         closePanel()
-        settings.show()
+        doctor.showSettings()
         schedule()
     }
 
@@ -283,7 +284,7 @@ final class StatusItemController: NSObject {
         case "map": doctor.show(.map)
         case "map-factorio": doctor.showMap(for: .factorio)
         case "map-undertale": doctor.showMap(for: .undertale)
-        case "settings": settings.show()
+        case "settings": doctor.showSettings()
         case "menu", "panel":
             // Opens the panel once the first snapshot is in, so it can be screenshotted.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in self?.openPanel() }

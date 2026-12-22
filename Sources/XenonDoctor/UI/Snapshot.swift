@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// `--snapshot <dir>` draws every surface to a PNG without showing a window or touching
-/// launchd, Steam or the pad: the panel, the hover card, the Status tab and each Settings
-/// page, for three chain states, in light and dark. Translucency does not show in a
+/// launchd, Steam or the pad: the panel, the hover card and the window at every tab and
+/// Settings page, for the chain's states, in light and dark. Translucency does not show in a
 /// drawn image; that part is checked on the real screen.
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
@@ -39,8 +39,7 @@ enum Snapshot {
                 let jobs: [(String, NSView)] = [
                     ("panel", host(PanelView(model: model))),
                     ("hover", host(HoverCard(model: model))),
-                    ("status", DoctorWindow.statusView(st.snap, size: NSSize(width: 640, height: 640),
-                                                       busy: st.busy, arrived: st.arrived, checking: st.checking)),
+                    ("status", DoctorWindow.view(model: model, place: "status")),
                 ]
                 for (surface, view) in jobs {
                     let file = dir.appendingPathComponent("\(surface)-\(stateName)-\(name).png")
@@ -51,9 +50,9 @@ enum Snapshot {
             model.update = .upToDate
             model.lastUpdateCheck = Date().addingTimeInterval(-7200)
             model.snapshot = Chain.demoPlaying
-            for page in SettingsWindow.Page.allCases {
-                let view = host(SettingsWindow.view(model: model, page: page), size: NSSize(width: 720, height: 540))
-                let file = dir.appendingPathComponent("settings-\(page.rawValue)-\(name).png")
+            for page in DoctorWindow.pages + DoctorWindow.settings where page.id != "status" {
+                let view = DoctorWindow.view(model: model, place: page.id)
+                let file = dir.appendingPathComponent("window-\(page.id)-\(name).png")
                 if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
             }
         }
