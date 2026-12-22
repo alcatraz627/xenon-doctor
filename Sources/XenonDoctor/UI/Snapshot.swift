@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// `--snapshot <dir>` draws every surface to a PNG without showing a window or touching
-/// launchd, Steam or the pad: the panel, the hover card, the Status tab and each Settings
-/// page, for three chain states, in light and dark. Translucency does not show in a
+/// launchd, Steam or the pad: the panel, the hover card, the four tabs and each Settings
+/// page, for each state, in light and dark. The states a pointer or a pad makes are drawn
+/// too, by sending the views the same calls a pointer and a pad's report do. Translucency does not show in a
 /// drawn image; that part is checked on the real screen.
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
@@ -22,6 +23,7 @@ enum Snapshot {
             State(name: "loading", snap: nil, arrived: arrived),
             State(name: "checking", snap: Chain.demoFixable, checking: true),
             State(name: "working", snap: Chain.demoFixable, busy: .reconnectPad),
+            State(name: "lowbattery", snap: Chain.demoLow),
         ]
         var written = 0
         var failed: [String] = []
@@ -47,6 +49,10 @@ enum Snapshot {
                     if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
                 }
             }
+            for (name, view) in lit() + tabs() {
+                let file = dir.appendingPathComponent("\(name)-\(look == .aqua ? "light" : "dark").png")
+                if write(view(), to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+            }
             let model = XenonModel()
             model.update = .upToDate
             model.lastUpdateCheck = Date().addingTimeInterval(-7200)
@@ -60,6 +66,105 @@ enum Snapshot {
         print("snapshot: \(written) images in \(dir.path)")
         if !failed.isEmpty { print("snapshot: FAIL could not draw \(failed.joined(separator: ", "))") }
         return failed.isEmpty ? 0 : 1
+    }
+
+    /// The rows and tiles as they look under the pointer.
+    private static func lit() -> [(String, () -> NSView)] {
+        func status(_ snap: ChainSnapshot, _ over: Link, _ size: NSSize = NSSize(width: 640, height: 580)) -> NSView {
+            let pane = StatusPane()
+            pane.update(snap, busy: nil)
+            pane.model.over = over
+            return ground(pane.scrollView(), size, keep: pane)   // the pointer is made up: SwiftUI takes none from a hidden window
+        }
+        func panel(_ snap: ChainSnapshot, _ over: Link) -> NSView {
+            let model = XenonModel()
+            model.snapshot = snap
+            return host(PanelView(model: model, over: over))
+        }
+        return [
+            ("status-playing-over-game", { status(Chain.demoPlaying, .game) }), ("status-fixable-over-pad", { status(Chain.demoFixable, .pad) }),
+            ("status-small", { status(Chain.demoNeedsYou, .steam, NSSize(width: 560, height: 400)) }),
+            ("panel-playing-over-steam", { panel(Chain.demoPlaying, .steam) }), ("panel-fixable-over-pad", { panel(Chain.demoFixable, .pad) }),
+        ]
+    }
+
+    /// The tester, the map and the guide: at rest, under a pointer, and with a made-up pad.
+    private static func tabs() -> [(String, () -> NSView)] {
+        let pad = Pads.known.first ?? PadRegistry.builtIn.pads[0]
+        func state(_ keys: Set<String>, l: (Float, Float) = (0, 0), r: (Float, Float) = (0, 0), pull: (Float, Float) = (0, 0)) -> PadBattery.State {
+            var s = PadBattery.State()
+            (s.buttons, s.leftX, s.leftY, s.rightX, s.rightY, s.leftTrigger, s.rightTrigger) = (keys, l.0, l.1, r.0, r.1, pull.0, pull.1)
+            return s
+        }
+        func tester(_ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, press: String? = nil, step: (String, [String])? = nil) -> NSView {
+            let pane = TesterPane()
+            pane.frame.size = size
+            PadBattery.shared.rehearse(s, pad: pad, charge: 85)
+            pane.start()
+            PadBattery.shared.rehearse(nil, pad: pad)
+            return ground(pane, size, keep: nil) {
+                guard let scene = pane.scene else { return }
+                if let key = over ?? press, let at = scene.place(of: key), let e = mouse(press == nil ? .mouseMoved : .leftMouseDown, at, in: scene) {
+                    press == nil ? scene.mouseMoved(with: e) : scene.mouseDown(with: e)
+                }
+                if let step { pane.details.point(at: step.0, step.1) }
+            }
+        }
+        func map(_ game: Game, _ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, chord: Int? = nil) -> NSView {
+            let pane = MapPane()
+            PadBattery.shared.rehearse(s, pad: pad)
+            pane.select(game)
+            pane.start()
+            PadBattery.shared.rehearse(nil, pad: pad)
+            return ground(pane, size, keep: nil) {
+                if let over, let e = mouse(.mouseMoved, pane.map.place(of: over), in: pane.map) { pane.map.mouseMoved(with: e) }
+                if let chord, let e = mouse(.mouseMoved, .zero, in: pane.cells[chord]) { pane.cells[chord].mouseEntered(with: e) }
+                pane.map.settle()
+            }
+        }
+        let small = NSSize(width: 560, height: 400), large = NSSize(width: 960, height: 760)
+        return [
+            ("tester-nopad", { tester(nil) }), ("tester-nopad-over-step", { tester(nil, step: ("hold", ["share", "ps"])) }),
+            ("tester-idle", { tester(state([])) }), ("tester-over-cross", { tester(state([]), over: "cross") }), ("tester-click-r2", { tester(state([]), press: "R2") }),
+            ("tester-pressed", { tester(state(["cross", "up", "L1", "touchpad"], l: (-0.8, 0.6), r: (0.9, -0.2), pull: (0.4, 1))) }),
+            ("tester-small", { tester(nil, small) }), ("tester-large", { tester(state(["triangle"]), large) }),
+            ("map-stardew", { map(.stardew, nil) }), ("map-over-square", { map(.stardew, state([]), over: "square") }),
+            ("map-pressed", { map(.undertale, state(["cross", "left"], r: (0.9, 0))) }),
+            ("map-factorio-chord", { map(.factorio, state([]), chord: 18) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
+            ("map-small", { map(.factorio, nil, small) }),
+            ("guide", { ground(GuideWindow.scrollView(), NSSize(width: 640, height: 580), keep: nil) }),
+            ("guide-end", {
+                let guide = GuideWindow.scrollView()
+                return ground(guide, NSSize(width: 640, height: 580), keep: nil) { guide.documentView?.scroll(NSPoint(x: 0, y: 1e5)) }
+            }),
+        ]
+    }
+
+    /// A pointer event at a point of a view, as macOS would send it.
+    private static func mouse(_ type: NSEvent.EventType, _ at: CGPoint, in v: NSView) -> NSEvent? {
+        NSEvent.mouseEvent(with: type, location: v.convert(at, to: nil), modifierFlags: [], timestamp: 0, windowNumber: v.window?.windowNumber ?? 0,
+                           context: nil, eventNumber: 0, clickCount: type == .leftMouseDown ? 1 : 0, pressure: 1)
+    }
+
+    /// A view on the window's own colour, as large as asked. `then` runs once it is in its
+    /// window and laid out, which is when a pointer could reach it.
+    private static func ground(_ v: NSView, _ size: NSSize, keep: AnyObject?, then: (() -> Void)? = nil) -> NSView {
+        let g = Ground(frame: NSRect(origin: .zero, size: size))
+        (g.keep, g.then) = (keep, then)
+        v.frame = g.bounds
+        v.autoresizingMask = [.width, .height]
+        g.addSubview(v)
+        return g
+    }
+    private final class Ground: NSView {
+        var keep: AnyObject?
+        var then: (() -> Void)?
+        override func draw(_ r: NSRect) { NSColor.windowBackgroundColor.setFill(); r.fill() }
+    }
+
+    /// The 3D pad inside a view, which a drawn picture leaves out.
+    private static func scene(in v: NSView) -> ControllerView? {
+        v as? ControllerView ?? v.subviews.lazy.compactMap(scene).first
     }
 
     private static func host<V: View>(_ view: V, size: NSSize? = nil) -> NSView {
@@ -76,9 +181,28 @@ enum Snapshot {
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        if let then = (view as? Ground)?.then {
+            view.layoutSubtreeIfNeeded()
+            then()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            view.layoutSubtreeIfNeeded()
+        }
         let bounds = view.bounds
         guard bounds.width >= 20, bounds.height >= 20, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return false }
         view.cacheDisplay(in: bounds, to: rep)
+        if let pad = scene(in: view), let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = ctx
+            pad.snapshot().draw(in: pad.convert(pad.bounds, to: view))
+            for label in pad.subviews where !label.isHidden {
+                guard let r = label.bitmapImageRepForCachingDisplay(in: label.bounds) else { continue }
+                label.cacheDisplay(in: label.bounds, to: r)
+                let at = label.convert(label.bounds, to: view)
+                NSBezierPath(roundedRect: at, xRadius: at.height / 2, yRadius: at.height / 2).setClip()
+                r.draw(in: at)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
         do { try png.write(to: file) } catch { print("snapshot: could not write \(file.path): \(error)"); return false }
         return true

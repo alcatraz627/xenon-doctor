@@ -150,8 +150,16 @@ case "--snapshot":
     let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "snapshots")
     exit(Snapshot.run(into: dir))
 
+case "--measure":
+    // Runs one surface for a while and prints its cost; see Measure.swift.
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    app.setActivationPolicy(.accessory)
+    Measure.run(args.count > 1 ? args[1] : "", seconds: args.count > 2 ? Double(args[2]) ?? 30 : 30, pad: args.contains("--pad"))
+    app.run()
+
 case "--help", "-h":
-    print("XenonDoctor [--status | --repair <kind> | --self-test | --snapshot DIR | --pads | --add-pad MARK MAC [note] | --remove-pad MARK | --check-update | --update [--force] | --window | --settings | --panel | --guide | --tester | --map [factorio|undertale]] [--no-repairs]")
+    print("XenonDoctor [--status | --repair <kind> | --self-test | --snapshot DIR | --measure SURFACE SECONDS [--pad] | --pads | --add-pad MARK MAC [note] | --remove-pad MARK | --check-update | --update [--force] | --window | --settings | --panel | --guide | --tester | --map [factorio|undertale]] [--no-repairs]")
     exit(0)
 
 default:
