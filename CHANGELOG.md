@@ -9,13 +9,18 @@ with its zip, which the app's update row installs.
 - Settings has an About page: what the app costs, what changed in each version, links,
   where its files are, and the update button.
 - The header in Settings is live. A light for each pad is green when that pad is
-  connected, and the waves behind it follow the pad's battery and the game.
+  connected. Behind it float the shapes on a pad's buttons: as many are in colour as the
+  battery is full, and they move out of the pointer's way.
 - Theme and text size are at the foot of the Settings sidebar, on every page.
 - The Appearance page shows the real hover card, which changes as you choose.
 - Cmd-1 to Cmd-5 pick a page in Settings.
 
 ### Changed
 - The text size reaches the Settings window too.
+
+### Fixed
+- The hover card on the menu bar icon opens. It never had, in any version.
+- Clicking the icon while the panel is open closes it, and no longer opens it again at once.
 
 ## 0.5.1 (2026-12-06)
 

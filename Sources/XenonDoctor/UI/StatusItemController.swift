@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import GameController
 import SwiftUI
 
@@ -16,7 +17,9 @@ final class StatusItemController: NSObject {
 
     private let panel = AnchoredPanel(interactive: true)
     private let hover = AnchoredPanel(interactive: false)
-    private var clickMonitor: Any?
+    private lazy var outside = OutsideClick(icon: item) { [weak self] in
+        self?.closePanel()
+    }
     private var hoverWork: DispatchWorkItem?
 
     private var timer: Timer?
@@ -164,7 +167,8 @@ final class StatusItemController: NSObject {
 
     // MARK: hover card
 
-    @objc func mouseEntered(with event: NSEvent) {
+    // The names are spelled out because macOS calls these two and Swift would export others.
+    @objc(mouseEntered:) func mouseEntered(with event: NSEvent) {
         guard !panel.isVisible else { return }
         hoverWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.showHover() }
@@ -172,7 +176,7 @@ final class StatusItemController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
-    @objc func mouseExited(with event: NSEvent) {
+    @objc(mouseExited:) func mouseExited(with event: NSEvent) {
         hoverWork?.cancel()
         hideHover()
     }
@@ -200,7 +204,7 @@ final class StatusItemController: NSObject {
     @objc private func clicked() {
         hoverWork?.cancel()
         hideHover()
-        panel.isVisible ? closePanel() : openPanel()
+        if panel.isVisible { closePanel() } else if !outside.justClosed { openPanel() }
     }
 
     private func openPanel() {
@@ -212,15 +216,12 @@ final class StatusItemController: NSObject {
         panel.anchor(below: button)
         panel.makeKeyAndOrderFront(nil)
         button.highlight(true)
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.closePanel()
-        }
+        outside.start()
         schedule()
     }
 
     func closePanel() {
-        if let m = clickMonitor { NSEvent.removeMonitor(m) }
-        clickMonitor = nil
+        outside.stop()
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         panel.contentViewController = nil

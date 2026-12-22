@@ -89,7 +89,7 @@ struct SettingsView: View {
     var body: some View {
         SettingsKit.Shell(Self.facts, pages: SettingsWindow.Page.allCases.map { .init($0.rawValue, $0.title, $0.symbol, $0.tint) },
                           chosen: Binding(get: { (selection.page ?? .general).rawValue }, set: { selection.page = .init(rawValue: $0) }),
-                          look: look, size: size, icon: { LivePads(model: model) }, back: { waves }) { id in
+                          look: look, size: size, icon: { LivePads(model: model) }, back: { shapes }) { id in
             Group {
                 switch SettingsWindow.Page(rawValue: id) ?? .general {
                 case .general: GeneralPage()
@@ -97,7 +97,7 @@ struct SettingsView: View {
                 case .updates: UpdatesPage(model: model)
                 case .keyboard: KeyboardPage()
                 case .about:
-                    SettingsKit.About(Self.facts, icon: { LivePads(model: model) }, back: { waves }) { updater }
+                    SettingsKit.About(Self.facts, icon: { LivePads(model: model) }, back: { shapes }) { updater }
                 }
             }
             .font(.system(size: 13 * prefs.textSize.scale))
@@ -114,10 +114,8 @@ struct SettingsView: View {
         Binding(get: { .init(rawValue: prefs.textSize.rawValue) ?? .medium }, set: { prefs.textSize = .init(rawValue: $0.rawValue) ?? .medium })
     }
 
-    /// One wave as high as the pad's battery, one that rises while a game is played.
-    private var waves: some View {
-        SettingsKit.Backdrop(levels: [LivePads.battery(model.snapshot) ?? 0.25, model.snapshot?.playing == true ? 0.8 : 0.35],
-                             tints: [.systemGreen, .systemBlue])
+    private var shapes: some View {
+        PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true)
     }
 
     /// The app's own updater, which also installs what it finds.

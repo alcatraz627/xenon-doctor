@@ -61,6 +61,7 @@ steps.
   a copy in `Vendor/ClaudeMacKit/` that SwiftPM builds as its own target. Never
   edit it: change the kit (`~/Code/Claude/claude-mac-kit`) and run its
   `scripts/kit-sync.sh`.
-- The flair stays: the 3D controller in the tester, the controller map, and the
+- The flair stays: the 3D controller in the tester, the controller map, the button
+  shapes floating behind the app's name in Settings, and the
   breathing "Choppa da Wood" row while a game runs. The standard is a floor, not a
   ceiling; never trade these away for uniformity.
