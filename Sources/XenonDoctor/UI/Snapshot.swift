@@ -50,8 +50,9 @@ enum Snapshot {
             let model = XenonModel()
             model.update = .upToDate
             model.lastUpdateCheck = Date().addingTimeInterval(-7200)
+            model.snapshot = Chain.demoPlaying
             for page in SettingsWindow.Page.allCases {
-                let view = host(SettingsWindow.view(model: model, page: page), size: NSSize(width: 660, height: 460))
+                let view = host(SettingsWindow.view(model: model, page: page), size: NSSize(width: 720, height: 540))
                 let file = dir.appendingPathComponent("settings-\(page.rawValue)-\(name).png")
                 if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
             }

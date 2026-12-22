@@ -55,7 +55,7 @@ steps.
 - Steam Input stays off for these games: letting Steam handle the pads caused
   the keyboard mapping and the freeze.
 - The app follows the shared Mac app standard:
-  `~/.claude/features/macos-menubar-widget.md` §15, except that it keeps
+  `~/.claude/features/mac-apps/`, except that it keeps
   `LSUIElement`.
 - The app menu, Dock presence and translucent backdrop come from ClaudeMacKit,
   a copy in `Vendor/ClaudeMacKit/` that SwiftPM builds as its own target. Never

@@ -2,11 +2,11 @@ import AppKit
 import ClaudeMacKit
 import SwiftUI
 
-/// The Settings window, laid out like System Settings: a translucent sidebar of pages
-/// under a header card, and one grouped form per page.
+/// The Settings window: the shared shell from ClaudeMacKit (live header, pages, theme and
+/// size at the foot), with one grouped form per page.
 final class SettingsWindow: NSObject, NSWindowDelegate {
     enum Page: String, CaseIterable, Identifiable {
-        case general, appearance, updates, keyboard
+        case general, appearance, updates, keyboard, about
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
         var symbol: String {
@@ -15,6 +15,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             case .appearance: return "paintbrush.fill"
             case .updates: return "arrow.down.circle.fill"
             case .keyboard: return "keyboard.fill"
+            case .about: return "info.circle.fill"
             }
         }
         var tint: Color {
@@ -23,6 +24,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             case .appearance: return .blue
             case .updates: return .green
             case .keyboard: return .orange
+            case .about: return .indigo
             }
         }
     }
@@ -36,7 +38,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show(_ page: Page = .general) {
         selection.page = page
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 460),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = "Xenon Doctor Settings"
@@ -45,7 +47,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             w.minSize = NSSize(width: 600, height: 400)
             w.delegate = self
             w.contentViewController = NSHostingController(rootView: SettingsView(model: model, selection: selection))
-            w.setContentSize(NSSize(width: 660, height: 460))
+            w.setContentSize(NSSize(width: 720, height: 540))
             MainActor.assumeIsolated { DockPresence.decorate(w) }
             window = w
         }
@@ -77,90 +79,90 @@ struct SettingsView: View {
     @ObservedObject var selection: PageSelection
     @ObservedObject var prefs = Prefs.shared
 
-    private var page: SettingsWindow.Page { selection.page ?? .general }
+    static let facts = SettingsKit.Facts(
+        name: "Xenon Doctor", line: "Two pads, four games, one click to fix",
+        version: Updater.currentVersion, repo: URL(string: "https://github.com/\(Updater.repo)")!,
+        places: [.init("App", "app", Bundle.main.bundlePath),
+                 .init("Pads", "gamecontroller", Pads.userFile.path),
+                 .init("Settings", "gearshape", "~/Library/Preferences/\(Bundle.main.bundleIdentifier ?? "XenonDoctor").plist")])
 
-    /// A plain sidebar beside the page, as sys-monitor does it, rather than a split view:
-    /// a split view moves the title into a toolbar and the app icon beside it disappears.
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitle(page: page)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 40)   // below the title bar, which keeps the app icon and title
-                Group {
-                    switch page {
-                    case .general: GeneralPage()
-                    case .appearance: AppearancePage()
-                    case .updates: UpdatesPage(model: model)
-                    case .keyboard: KeyboardPage()
-                    }
+        SettingsKit.Shell(Self.facts, pages: SettingsWindow.Page.allCases.map { .init($0.rawValue, $0.title, $0.symbol, $0.tint) },
+                          chosen: Binding(get: { (selection.page ?? .general).rawValue }, set: { selection.page = .init(rawValue: $0) }),
+                          look: look, size: size, icon: { LivePads(model: model) }, back: { waves }) { id in
+            Group {
+                switch SettingsWindow.Page(rawValue: id) ?? .general {
+                case .general: GeneralPage()
+                case .appearance: AppearancePage(model: model, look: look, size: size)
+                case .updates: UpdatesPage(model: model)
+                case .keyboard: KeyboardPage()
+                case .about:
+                    SettingsKit.About(Self.facts, icon: { LivePads(model: model) }, back: { waves }) { updater }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .font(.system(size: 13 * prefs.textSize.scale))
+            .scrollContentBackground(.hidden)   // a form paints its own, a shade off the page
         }
-        .frame(minWidth: 600, minHeight: 400)
-        .ignoresSafeArea(.container, edges: .top)
+        .environment(\.settingsKitScale, prefs.textSize.scale)
+        .frame(minWidth: 640 * prefs.textSize.scale, minHeight: 420 * prefs.textSize.scale)
     }
 
-    /// The pages, on the system's translucent sidebar material, under the header card.
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            headerCard.padding(.bottom, 8)
-            ForEach(SettingsWindow.Page.allCases) { p in
-                Button { selection.page = p } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: p.symbol)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tint.gradient))
-                        Text(p.title)
-                            .font(.system(size: 13))
-                            .foregroundStyle(page == p ? Color.white : Color.primary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(page == p ? Color.accentColor : Color.clear))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(p.title)
-                .accessibilityAddTraits(page == p ? .isSelected : [])
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 40)   // clears the window buttons in the see-through title bar
-        .frame(width: 210)
-        .frame(maxHeight: .infinity)
-        .background(VisualEffect(material: .sidebar).ignoresSafeArea())
+    private var look: Binding<SettingsKit.Look> {
+        Binding(get: { .init(rawValue: prefs.look.rawValue) ?? .system }, set: { prefs.look = .init(rawValue: $0.rawValue) ?? .system })
+    }
+    private var size: Binding<SettingsKit.Size> {
+        Binding(get: { .init(rawValue: prefs.textSize.rawValue) ?? .medium }, set: { prefs.textSize = .init(rawValue: $0.rawValue) ?? .medium })
     }
 
-    /// Not a page: the app's icon, name and version, so the sidebar opens on who this is.
-    private var headerCard: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
-                .resizable().frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Xenon Doctor").font(.system(size: 13, weight: .semibold))
-                Text("Settings · v\(Updater.currentVersion)").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer()
+    /// One wave as high as the pad's battery, one that rises while a game is played.
+    private var waves: some View {
+        SettingsKit.Backdrop(levels: [LivePads.battery(model.snapshot) ?? 0.25, model.snapshot?.playing == true ? 0.8 : 0.35],
+                             tints: [.systemGreen, .systemBlue])
+    }
+
+    /// The app's own updater, which also installs what it finds.
+    @ViewBuilder private var updater: some View {
+        switch model.update {
+        case .checking, .downloading: ProgressView().controlSize(.small)
+        case .available(let r): Button("Update to \(r.tag)", action: model.onInstallUpdate).controlSize(.small)
+        case .failed: Button("Try again", action: model.onCheckUpdates).controlSize(.small)
+        case .upToDate:
+            Label("Up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .idle: Button("Check for updates", action: model.onCheckUpdates).controlSize(.small)
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 }
 
-private struct PageTitle: View {
-    let page: SettingsWindow.Page
+/// The app's icon with a light for each pad in the list, lit when that pad is connected.
+struct LivePads: View {
+    @ObservedObject var model: XenonModel
+
+    static func connected(_ snap: ChainSnapshot?, _ pad: KnownPad) -> Bool {
+        guard let s = snap?.state(.pad), s.ok else { return false }
+        return s.detail.contains(pad.mark)
+    }
+    /// "SQUARE connected, battery 85%" as 0.85, or nil when no pad says.
+    static func battery(_ snap: ChainSnapshot?) -> Double? {
+        guard let s = snap?.state(.pad), s.ok, let r = s.detail.range(of: "battery ") else { return nil }
+        return Double(s.detail[r.upperBound...].prefix { $0.isNumber }).map { $0 / 100 }
+    }
+
     var body: some View {
-        Text(page.title).font(.title2.weight(.semibold))
+        GeometryReader { g in
+            let d = g.size.width * 0.17
+            Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable()
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: d * 0.35) {
+                        ForEach(Pads.known, id: \.mac) { pad in
+                            Circle().fill(Self.connected(model.snapshot, pad) ? Color.green : Color(white: 0.45))
+                                .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: d * 0.12))
+                                .frame(width: d, height: d)
+                        }
+                    }
+                    .offset(y: d * 0.2)
+                }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -203,27 +205,30 @@ struct GeneralPage: View {
 }
 
 struct AppearancePage: View {
-    @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var model: XenonModel
+    @Binding var look: SettingsKit.Look
+    @Binding var size: SettingsKit.Size
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Appearance", selection: $prefs.look) {
-                    ForEach(Prefs.Look.allCases) { Text($0.title).tag($0) }
+        VStack(spacing: 0) {
+            // The real hover card, so a change shows on what it changes.
+            HoverCard(model: model)
+                .padding(.vertical, 16).frame(maxWidth: .infinity)
+                .modifier(SettingsKit.Surface())
+                .padding(.horizontal, 20).padding(.top, 12)
+            Form {
+                Section {
+                    LabeledContent { SettingsKit.LookPicker($look) } label: { Label("Theme", systemImage: "circle.lefthalf.filled") }
+                        .help("System follows the Mac's light or dark setting")
+                    LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }
+                    Text("Applies to the panel, the hover card, the Status tab and this window.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } header: {
+                    Label("Look", systemImage: "paintbrush.fill").foregroundStyle(.blue)
                 }
-                .pickerStyle(.segmented)
-                .help("System follows the Mac's light or dark setting")
-                Picker("Text size", selection: $prefs.textSize) {
-                    ForEach(Prefs.TextSize.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Text("Applies to the panel, the hover card and the Status tab.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } header: {
-                Label("Look", systemImage: "paintbrush.fill").foregroundStyle(.blue)
             }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
     }
 }
 

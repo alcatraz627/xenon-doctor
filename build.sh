@@ -12,6 +12,7 @@
 #   ./build.sh --run      build then open the app
 set -euo pipefail
 cd "$(dirname "$0")"
+source tools/sdk.sh   # an SDK the command line tools can build SwiftUI with
 
 # Vendor/ClaudeMacKit is a copy of the kit. When the kit is on this Mac, say so
 # if the copy has drifted. A warning only: a fresh clone has no kit.
@@ -50,6 +51,7 @@ VER="$(tr -d '[:space:]' < VERSION)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VER}" "${APP_DIR}/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER}" "${APP_DIR}/Contents/Info.plist" 2>/dev/null || true
 cp -f Resources/pads.json "${APP_DIR}/Contents/Resources/pads.json"
+cp -f CHANGELOG.md "${APP_DIR}/Contents/Resources/CHANGELOG.md"   # what the About page shows
 cp -f Resources/beanu-boss.png "${APP_DIR}/Contents/Resources/beanu-boss.png"
 if [[ -f Resources/AppIcon.icns ]]; then
     cp -f Resources/AppIcon.icns "${APP_DIR}/Contents/Resources/AppIcon.icns"

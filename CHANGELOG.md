@@ -3,6 +3,20 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## 0.6.0 (2026-12-22)
+
+### Added
+- Settings has an About page: what the app costs, what changed in each version, links,
+  where its files are, and the update button.
+- The header in Settings is live. A light for each pad is green when that pad is
+  connected, and the waves behind it follow the pad's battery and the game.
+- Theme and text size are at the foot of the Settings sidebar, on every page.
+- The Appearance page shows the real hover card, which changes as you choose.
+- Cmd-1 to Cmd-5 pick a page in Settings.
+
+### Changed
+- The text size reaches the Settings window too.
+
 ## 0.5.1 (2026-12-06)
 
 ### Fixed
