@@ -189,7 +189,7 @@ final class Updater {
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         let zip = work.appendingPathComponent("XenonDoctor-\(version).zip")
         try fm.moveItem(at: tmp, to: zip)
-        let (status, out) = Shell.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path])
+        let (status, out) = Shell.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path], limit: 120)
         guard status == 0 else { throw UpdateError.message("could not unpack: \(out)") }
         guard let newApp = try fm.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
                 .first(where: { $0.pathExtension == "app" }) else {

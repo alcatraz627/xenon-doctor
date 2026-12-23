@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import ClaudeMacKit
 
 // Xenon Doctor entry point. Three command modes for the terminal and tests, and the
 // menu bar app when launched with no arguments.
@@ -166,8 +167,8 @@ default:
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     // One copy only. A second launch asks the first to show its window, then leaves.
-    guard SingleInstance.claim() else {
-        DistributedNotificationCenter.default().postNotificationName(SingleInstance.showNotice, object: nil, userInfo: nil, deliverImmediately: true)
+    // Two would each drive the pad, Steam's settings and the key mapper.
+    guard SingleInstance.claim(in: URL.applicationSupportDirectory.appendingPathComponent("XenonDoctor")) else {
         print("Xenon Doctor is already running; showing its window.")
         exit(0)
     }

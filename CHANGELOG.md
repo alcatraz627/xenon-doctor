@@ -3,6 +3,11 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## Unreleased
+
+### Fixed
+- A system command that hangs is given up after 20 seconds, so a row or a repair no longer waits for ever.
+
 ## 0.7.0 (2026-12-23)
 
 ### Added

@@ -1,3 +1,4 @@
+import ClaudeMacKit
 import Foundation
 
 /// The Steam settings that keep Steam Input out of the games and the Home button away from
@@ -117,20 +118,13 @@ enum Pin {
     }
 }
 
-/// Runs a command and returns its exit status and output. Used for launchctl and open.
+/// Runs a command and returns its exit status and all it said, or -1 and why when it
+/// could not start or took too long.
 enum Shell {
     @discardableResult
-    static func run(_ path: String, _ args: [String], environment: [String: String]? = nil) -> (Int32, String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        if let env = environment { p.environment = env }
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        do { try p.run() } catch { return (-1, "\(error)") }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    static func run(_ path: String, _ args: [String], environment: [String: String]? = nil, limit: TimeInterval = 20) -> (Int32, String) {
+        let a = KitCommand.run(path, args, limit: limit, environment: environment)
+        if !a.started { return (-1, a.problem) }
+        return a.timedOut ? (-1, "\((path as NSString).lastPathComponent) did not finish in \(Int(limit)) seconds") : (a.status, a.text + a.complaint)
     }
 }
