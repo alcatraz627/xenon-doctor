@@ -65,7 +65,8 @@ change to the tester (no shadow map, the model kept when the window closes).
 
 `--measure` shows a window that is all but invisible and takes no click or key. Run it
 only from a bundle `build.sh` finished: macOS takes an unsigned copy for a new app and
-asks the owner about Bluetooth.
+asks the owner about Bluetooth. `--measure --pad` and `--snapshot` use two made-up pads, so
+a picture holds no real address or note.
 
 ## Release
 

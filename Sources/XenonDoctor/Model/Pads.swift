@@ -33,6 +33,16 @@ struct PadRegistry: Codable, Equatable {
         ]
     )
 
+    /// Two pads that are nobody's, for pictures and measuring. The addresses are from the
+    /// range set aside for examples.
+    static let madeUp = PadRegistry(
+        model: builtIn.model, vendorID: builtIn.vendorID, productID: builtIn.productID,
+        pads: [
+            KnownPad(mark: "SQUARE", mac: "00:00:5E:00:53:01", note: "First pad"),
+            KnownPad(mark: "CIRCLE", mac: "00:00:5E:00:53:02", note: "Second pad"),
+        ]
+    )
+
     static func decode(_ data: Data) throws -> PadRegistry {
         try JSONDecoder().decode(PadRegistry.self, from: data)
     }
@@ -73,6 +83,9 @@ enum Pads {
     }
 
     static func reload() { cached = nil }
+
+    /// Uses the made-up pads until this run ends, whatever the household's list says or lacks.
+    static func standIn() { cached = (.madeUp, "made up") }
 
     static var registry: PadRegistry { load().registry }
     static var known: [KnownPad] { registry.pads }

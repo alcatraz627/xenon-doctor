@@ -11,6 +11,7 @@ enum Measure {
     static func run(_ surface: String, seconds: Double, pad: Bool) {
         RadioProbe.mayAsk = false
         let model = XenonModel()
+        if pad { Pads.standIn() }
         let size = NSSize(width: 640, height: 640)
         let status = StatusPane()
         let content: NSView

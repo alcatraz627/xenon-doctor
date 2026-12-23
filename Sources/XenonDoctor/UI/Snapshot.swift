@@ -8,6 +8,7 @@ import SwiftUI
 /// drawn image; that part is checked on the real screen.
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
+        Pads.standIn()   // a picture gets shared; the household's addresses and notes do not
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // The first read in progress: Bluetooth and Steam have answered, the pad has not.
         let arrived: [Link: LinkState] = [
@@ -89,7 +90,7 @@ enum Snapshot {
 
     /// The tester, the map and the guide: at rest, under a pointer, and with a made-up pad.
     private static func tabs() -> [(String, () -> NSView)] {
-        let pad = Pads.known.first ?? PadRegistry.builtIn.pads[0]
+        let pad = Pads.known[0]
         func state(_ keys: Set<String>, l: (Float, Float) = (0, 0), r: (Float, Float) = (0, 0), pull: (Float, Float) = (0, 0)) -> PadBattery.State {
             var s = PadBattery.State()
             (s.buttons, s.leftX, s.leftY, s.rightX, s.rightY, s.leftTrigger, s.rightTrigger) = (keys, l.0, l.1, r.0, r.1, pull.0, pull.1)
