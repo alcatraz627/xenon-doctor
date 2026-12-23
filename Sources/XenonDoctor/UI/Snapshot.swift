@@ -80,6 +80,8 @@ enum Snapshot {
                     let file = dir.appendingPathComponent("\(size.rawValue)-\(surface)-\(name).png")
                     if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
                 }
+                let file = dir.appendingPathComponent("\(size.rawValue)-map-factorio-\(name).png")
+                if write(tabs().first { $0.0 == "map-factorio" }!.1(), to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
             }
             Prefs.shared.textSize = .medium
         }
@@ -157,8 +159,8 @@ enum Snapshot {
             ("tester-small", { tester(nil, small, chain: Chain.demoFixable) }), ("tester-large", { tester(state(["triangle"]), large) }),
             ("map-stardew", { map(.stardew, nil) }), ("map-over-square", { map(.stardew, state([]), over: "square") }),
             ("map-pressed", { map(.undertale, state(["cross", "left"], r: (0.9, 0))) }),
-            ("map-factorio-chord", { map(.factorio, state([]), chord: 18) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
-            ("map-small", { map(.factorio, nil, small) }),
+            ("map-factorio-chord", { map(.factorio, state([]), chord: 16) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
+            ("map-small", { map(.factorio, nil, small) }), ("map-factorio", { map(.factorio, nil, NSSize(width: 720, height: 535)) }),
             ("guide", { ground(GuideWindow.scrollView(), NSSize(width: 640, height: 580), keep: nil) }),
             ("guide-end", {
                 let guide = GuideWindow.scrollView()

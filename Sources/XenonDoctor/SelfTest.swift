@@ -224,6 +224,7 @@ enum SelfTest {
             let want = chord.components(separatedBy: " + ").count + chord.components(separatedBy: " / ").count - 1
             check("chord: \(chord)", KeyMaps.controls(inChord: chord).count == want)
         }
+        check("chord: only what takes two", KeyMaps.chords(for: .factorio).allSatisfy { KeyMaps.controls(inChord: $0.0).count > 1 })
         check("chord: nothing named", KeyMaps.controls(inChord: "").isEmpty && KeyMaps.controls(inChord: "Lever + ").isEmpty)
         check("pad: every control has a place", KeyMaps.controls.allSatisfy { PadShape.anchors[$0] != nil })
 

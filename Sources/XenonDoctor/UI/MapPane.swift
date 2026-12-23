@@ -1,21 +1,21 @@
 import AppKit
+import Combine
 
 /// The Controller map tab: one sub-tab per game, the pad drawn flat with every control
 /// labelled in two tidy columns, a line from each label to its control, and a press on
 /// the pad lighting both the control and its label. Pointing does the same from either
-/// end, and pointing at a chord lights everything it is made of. The labels come from
-/// KeyMaps; the presses come from the pad's own reports, the same source as the tester.
+/// end, and pointing at a chord lights everything it is made of. The pad stays put while
+/// the list of chords scrolls under it. The labels come from KeyMaps; the presses come
+/// from the pad's own reports, the same source as the tester.
 final class MapPane: NSView {
     private let picker = NSSegmentedControl(labels: Game.all.map { $0.title }, trackingMode: .selectOne, target: nil, action: nil)
     let map = PadMapView()
     private(set) var cells: [ChordCell] = []
-    private let chords = NSGridView()
-    /// The grid's edge pins, switched off while it is hidden: an empty grid otherwise
-    /// demands zero width and the window follows it.
-    private var chordEdges: [NSLayoutConstraint] = []
-    private var mapShare: NSLayoutConstraint!
-    private var mapWhole: NSLayoutConstraint!
+    private let list = FlippedView()
+    private let scroll = NSScrollView()
+    private let edge = NSBox()
     private var timer: Timer?
+    private var sizeWatch: AnyCancellable?
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 580))
@@ -26,59 +26,15 @@ final class MapPane: NSView {
         picker.target = self
         picker.action = #selector(pick)
         picker.segmentDistribution = .fillEqually
-        chords.rowSpacing = 5
-        chords.columnSpacing = 10
-        chords.xPlacement = .fill
-        map.setContentHuggingPriority(.init(1), for: .vertical)
-        map.setContentCompressionResistancePriority(.init(1), for: .vertical)
-
-        let column = NSStackView(views: [picker, map, chords])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = 10
-        column.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 14, right: 20)
-        column.translatesAutoresizingMaskIntoConstraints = false
-        // The column lives in a scroll view, so a long chord table scrolls under a short
-        // window instead of resizing it or falling off the bottom.
-        let doc = FlippedView()
-        doc.translatesAutoresizingMaskIntoConstraints = false
-        doc.addSubview(column)
-        let scroll = NSScrollView(frame: bounds)
-        scroll.autoresizingMask = [.width, .height]
-        scroll.documentView = doc
+        edge.boxType = .separator
+        scroll.documentView = list
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
         scroll.drawsBackground = false
-        addSubview(scroll)
-        // The window's own size sits at priority 500. Everything here that wants room
-        // asks below that, so the tab fits the window instead of resizing it.
-        let mapMin = map.heightAnchor.constraint(greaterThanOrEqualToConstant: 300)
-        mapMin.priority = NSLayoutConstraint.Priority(499)
-        // With a chord table the pad takes the upper part; without one it takes the tab.
-        mapShare = map.heightAnchor.constraint(equalTo: scroll.contentView.heightAnchor, multiplier: 0.62)
-        mapShare.priority = NSLayoutConstraint.Priority(400)
-        mapWhole = map.heightAnchor.constraint(equalTo: scroll.contentView.heightAnchor, constant: -80)
-        mapWhole.priority = NSLayoutConstraint.Priority(400)
-        let mapFill = mapShare!
-        chords.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(498), for: .vertical)
-        chords.setContentHuggingPriority(NSLayoutConstraint.Priority(498), for: .vertical)
-        chordEdges = [
-            chords.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 20),
-            chords.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -20),
-        ]
-        NSLayoutConstraint.activate([
-            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            column.topAnchor.constraint(equalTo: doc.topAnchor),
-            column.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
-            column.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
-            mapFill,
-            picker.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 20),
-            picker.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -20),
-            map.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 20),
-            map.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -20),
-            mapMin,
-        ] + chordEdges)
+        for v in [picker, map, scroll, edge] as [NSView] { addSubview(v) }
+        // The choice is published just before it changes, so it is read on the next turn.
+        sizeWatch = Prefs.shared.$textSize.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.pick() }
         pick()
     }
 
@@ -89,51 +45,66 @@ final class MapPane: NSView {
     @objc private func pick() {
         map.actions = KeyMaps.actions(for: game)
         map.point(at: [])
-        rebuildChords(KeyMaps.chords(for: game))
-        map.needsDisplay = true
+        cells.forEach { $0.removeFromSuperview() }
+        cells = KeyMaps.chords(for: game).map { chord, action in
+            let cell = ChordCell(chord, action)
+            cell.onHover = { [weak self] in self?.map.point(at: $0) }
+            list.addSubview(cell)
+            return cell
+        }
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        list.scroll(.zero)
     }
 
-    /// The chord table: three across, each cell the chord in a muted weight and what it
-    /// does in the text colour, so the eye lands on the action.
-    private func rebuildChords(_ list: [(String, String)]) {
-        while chords.numberOfRows > 0 {
-            let row = chords.row(at: 0)
-            for i in 0..<row.numberOfCells { row.cell(at: i).contentView?.removeFromSuperview() }
-            chords.removeRow(at: 0)
+    /// The least of the list that is worth keeping the pad still for: a row and the top of the next.
+    private static let peek: CGFloat = 60
+
+    override func layout() {
+        super.layout()
+        // The scroller stands in the margin, clear of the words.
+        let side: CGFloat = 20, wide = max(bounds.width - 2 * side, 1), gutter: CGFloat = 16
+        picker.font = .systemFont(ofSize: Prefs.shared.size(13))
+        picker.controlSize = Prefs.shared.textSize.text() > 1.2 ? .large : .regular
+        let bar = picker.intrinsicContentSize.height
+        picker.frame = NSRect(x: side, y: bounds.maxY - 12 - bar, width: wide, height: bar)
+        let room = max(bounds.height - 12 - bar - 10, 1)
+        (scroll.isHidden, edge.isHidden) = (cells.isEmpty, true)
+        guard !cells.isEmpty else {
+            addSubview(map)
+            map.frame = NSRect(x: side, y: 14, width: wide, height: max(room - 14, 1))
+            return
         }
-        cells = []
-        chords.isHidden = list.isEmpty
-        for c in chordEdges { c.isActive = !list.isEmpty }
-        mapShare?.isActive = !list.isEmpty
-        mapWhole?.isActive = list.isEmpty
-        let perRow = 3
-        var i = 0
-        while i < list.count {
-            var row: [NSView] = []
-            for j in i..<min(i + perRow, list.count) {
-                let (chord, action) = list[j]
-                let key = NSTextField(labelWithString: chord)
-                key.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
-                key.textColor = .secondaryLabelColor
-                let what = NSTextField(labelWithString: action)
-                what.font = NSFont.systemFont(ofSize: 10)
-                what.textColor = .labelColor
-                for f in [key, what] {
-                    f.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(498), for: .vertical)
-                    f.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(498), for: .horizontal)
-                    f.lineBreakMode = .byTruncatingTail
-                }
-                let cell = ChordCell(views: [key, what], keys: KeyMaps.controls(inChord: chord))
-                cell.onHover = { [weak self] in self?.map.point(at: $0) }
-                cells.append(cell)
-                row.append(cell)
-            }
-            while row.count < perRow { row.append(NSView()) }
-            chords.addRow(with: row)
-            // Three equal columns, so the table fills the width it has.
-            if i == 0 { for v in row.dropFirst() { v.widthAnchor.constraint(equalTo: row[0].widthAnchor).isActive = true } }
-            i += perRow
+        if room >= map.least + Self.peek {
+            // The pad takes the upper part, and whatever the list leaves over.
+            let long = placeCells(wide, from: 6)
+            let tall = max(map.least, room * 0.6, room - long)
+            addSubview(map)
+            map.frame = NSRect(x: side, y: room - tall, width: wide, height: tall)
+            scroll.frame = NSRect(x: side, y: 0, width: wide + gutter, height: room - tall)
+            edge.isHidden = false
+            edge.frame = NSRect(x: side, y: room - tall, width: wide, height: 1)
+        } else {
+            // Too low a window for both: the two scroll together, so nothing is squeezed.
+            list.addSubview(map)
+            map.frame = NSRect(x: 0, y: 0, width: wide, height: map.least)
+            _ = placeCells(wide, from: map.least + 6)
+            scroll.frame = NSRect(x: side, y: 0, width: wide + gutter, height: room)
         }
+    }
+
+    /// Lays the chords out in as many columns, up to three, as leave every one whole.
+    /// Returns how tall the list is.
+    private func placeCells(_ wide: CGFloat, from top: CGFloat) -> CGFloat {
+        let sizes = cells.map(\.fittingSize), gap: CGFloat = 8
+        let widest = sizes.map(\.width).max() ?? 1, tall = sizes.map(\.height).max() ?? 1
+        let across = min(3, max(1, Int((wide + gap) / (widest + gap)))), column = (wide - gap * CGFloat(across - 1)) / CGFloat(across)
+        for (i, cell) in cells.enumerated() {
+            cell.frame = NSRect(x: CGFloat(i % across) * (column + gap), y: top + CGFloat(i / across) * (tall + 2), width: column, height: tall)
+        }
+        let long = top + CGFloat((cells.count + across - 1) / across) * (tall + 2) + 12
+        list.frame = NSRect(x: 0, y: 0, width: wide, height: long)
+        return long
     }
 
     func select(_ game: Game) {
@@ -180,10 +151,15 @@ final class ChordCell: NSStackView {
     var lit = false { didSet { if lit != oldValue { paint() } } }
     private var over = false
 
-    init(views: [NSView], keys: Set<String>) {
-        self.keys = keys
+    init(_ chord: String, _ action: String) {
+        keys = KeyMaps.controls(inChord: chord)
         super.init(frame: .zero)
-        views.forEach(addArrangedSubview)
+        // The keys are muted and what they do is not, so the eye lands on the action.
+        for (words, size, weight, colour) in [(chord, 11.0, NSFont.Weight.semibold, NSColor.secondaryLabelColor), (action, 12, .regular, .labelColor)] {
+            let l = NSTextField(labelWithString: words)
+            (l.font, l.textColor, l.lineBreakMode) = (.systemFont(ofSize: Prefs.shared.size(size), weight: weight), colour, .byTruncatingTail)
+            addArrangedSubview(l)
+        }
         (orientation, alignment, spacing) = (.vertical, .leading, 0)
         edgeInsets = NSEdgeInsets(top: 3, left: 7, bottom: 3, right: 7)
         wantsLayer = true
@@ -291,6 +267,12 @@ final class PadMapView: NSView {
 
     // MARK: layout
 
+    private var nameFont: NSFont { .systemFont(ofSize: Prefs.shared.size(12), weight: .semibold) }
+    private var detailFont: NSFont { .systemFont(ofSize: Prefs.shared.size(11)) }
+    private static func line(_ f: NSFont) -> CGFloat { ceil(f.ascender - f.descender + f.leading) }
+    /// The least height at which ten labels a side stand clear of one another.
+    var least: CGFloat { 10 * (Self.line(nameFont) + Self.line(detailFont) + 1) + 20 }
+
     private struct Layout {
         let scale: CGFloat
         let origin: CGPoint   // view point of scene (0, 0)
@@ -299,7 +281,11 @@ final class PadMapView: NSView {
     }
 
     private func geometry() -> Layout {
-        let columnWidth = min(170, max(140, bounds.width * 0.24))
+        // As wide as the longest label, while the pad keeps enough to be read.
+        let longest = KeyMaps.controls.map { key in
+            max(KeyMaps.name(key).size(withAttributes: [.font: nameFont]).width, (actions[key] ?? "").size(withAttributes: [.font: detailFont]).width)
+        }.max() ?? 0
+        let columnWidth = min(max(longest + 8, 120), max((bounds.width - 230) / 2, 100))
         let padWidth = bounds.width - 2 * columnWidth - 16
         let scale = max(min(padWidth / 17.6, (bounds.height - 24) / 11), 1)
         // The pad spans y from -6.2 to 4.6 in scene units; centre that span vertically.
@@ -309,10 +295,16 @@ final class PadMapView: NSView {
 
     private struct Label { let key: String, y: CGFloat, name: NSAttributedString, detail: NSAttributedString, box: NSRect }
 
-    /// One column's labels, top to bottom by where the control sits on the pad.
+    /// Where a control's label goes among the others of its side: by its height on the pad,
+    /// but for the ones whose line runs round what is in its way.
+    private static func rank(_ key: String) -> CGFloat {
+        ["share": 2.9, "touchpad": 2.8, "options": 2.9, "ps": -9][key] ?? PadShape.anchors[key]?.y ?? 0
+    }
+
+    /// One column's labels, top to bottom.
     private func labels(_ l: Layout, left: Bool) -> [Label] {
         let keys = KeyMaps.controls.filter { KeyMaps.isLeft($0) == left }
-            .sorted { (PadShape.anchors[$0]?.y ?? 0) > (PadShape.anchors[$1]?.y ?? 0) }
+            .sorted { Self.rank($0) > Self.rank($1) }
         let top = bounds.maxY - 10, step = (bounds.height - 20) / CGFloat(max(keys.count, 1))
         let x0 = left ? bounds.minX + 6 : bounds.maxX - l.columnWidth - 6
         let busy = !pointed.isEmpty
@@ -322,8 +314,8 @@ final class PadMapView: NSView {
             func text(_ s: String, _ font: NSFont, _ c: NSColor) -> NSAttributedString {
                 NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: faded < 1 ? c.withAlphaComponent(faded * c.alphaComponent) : c])
             }
-            let name = text(KeyMaps.name(key), .systemFont(ofSize: 11, weight: .semibold), action == nil && !on ? .tertiaryLabelColor : .labelColor)
-            let detail = text(action ?? "nothing", .systemFont(ofSize: 10), action == nil ? .tertiaryLabelColor : on ? .labelColor : .secondaryLabelColor)
+            let name = text(KeyMaps.name(key), nameFont, action == nil && !on ? .secondaryLabelColor : .labelColor)
+            let detail = text(action ?? "unassigned", detailFont, on && action != nil ? .labelColor : .secondaryLabelColor)
             let w = max(name.size().width, detail.size().width), h = name.size().height + detail.size().height
             let box = NSRect(x: (left ? x0 : x0 + l.columnWidth - w) - 6, y: y - detail.size().height - 1, width: w + 12, height: h + 3)
             return Label(key: key, y: y, name: name, detail: detail, box: box)
@@ -340,6 +332,43 @@ final class PadMapView: NSView {
             // The lit lines go on top of the quiet ones.
             for row in column.sorted(by: { (glow[$0.key] ?? 0) < (glow[$1.key] ?? 0) }) { drawLabel(l, row, left: i == 0) }
         }
+    }
+
+    /// Everything of the pad a line can cross: the body and the shoulders behind it.
+    private func shell(_ l: Layout) -> NSBezierPath {
+        let p = PadShape.body()
+        for (x, y, w, h) in [(-5.3, 3.95, 2.9, 1.3), (5.3, 3.95, 2.9, 1.3), (-5.3, 3.05, 3.2, 0.7), (5.3, 3.05, 3.2, 0.7)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+            p.append(NSBezierPath(rect: NSRect(x: x - w / 2, y: y - h / 2, width: w, height: h)))
+        }
+        p.transform(using: AffineTransform(scale: l.scale))
+        p.transform(using: AffineTransform(translationByX: l.origin.x, byY: l.origin.y))
+        return p
+    }
+
+    /// The line from a label to its control and where it ends. It leaves the label level and
+    /// bends, so the lines fan out. The small controls in the middle are reached along the
+    /// top or the bottom of the pad, so no line runs through the D-pad or a stick.
+    private func leader(_ l: Layout, _ row: Label, left: Bool) -> (NSBezierPath, CGPoint)? {
+        guard let a = PadShape.anchors[row.key] else { return nil }
+        let round: [String: (lane: CGFloat, end: CGPoint)] = [
+            "share": (2.36, CGPoint(x: -2.65, y: 1.95)), "touchpad": (2.66, CGPoint(x: -1.5, y: 1.9)),
+            "options": (2.36, CGPoint(x: 2.65, y: 1.95)), "ps": (-3.05, CGPoint(x: 0, y: -1.45)),
+        ]
+        let way = round[row.key], out: CGFloat = left ? -1 : 1
+        let end = l.point(way?.end ?? a), from = CGPoint(x: left ? row.box.maxX + 3 : row.box.minX - 3, y: row.y)
+        let edge = left ? max(from.x, bounds.minX + l.columnWidth - 8) : min(from.x, bounds.maxX - l.columnWidth + 8)
+        let line = NSBezierPath()
+        line.move(to: from)
+        line.line(to: CGPoint(x: edge, y: from.y))
+        let bend = way.map { l.point(CGPoint(x: 6.9 * out, y: $0.lane)) } ?? end
+        let pull = (bend.x - edge) * 0.45
+        line.curve(to: bend, controlPoint1: CGPoint(x: edge + pull, y: from.y), controlPoint2: CGPoint(x: bend.x - pull, y: bend.y))
+        if way != nil {
+            let turn = CGPoint(x: end.x + 0.6 * out * l.scale, y: bend.y)
+            line.line(to: turn)
+            line.curve(to: end, controlPoint1: CGPoint(x: end.x + 0.15 * out * l.scale, y: bend.y), controlPoint2: CGPoint(x: end.x, y: bend.y))
+        }
+        return (line, end)
     }
 
     private func light(_ key: String) -> NSColor { PadShape.faceColors[key] ?? .controlAccentColor }
@@ -449,19 +478,23 @@ final class PadMapView: NSView {
         row.name.draw(at: CGPoint(x: across(row.name), y: row.y))
         row.detail.draw(at: CGPoint(x: across(row.detail), y: row.y - row.detail.size().height + 1))
 
-        // The line leaves the label level and bends to its control, so the lines fan out.
-        guard let a = PadShape.anchors[row.key] else { return }
-        let end = l.point(a), from = CGPoint(x: left ? row.box.maxX + 3 : row.box.minX - 3, y: row.y)
-        let edge = left ? max(from.x, bounds.minX + l.columnWidth - 8) : min(from.x, bounds.maxX - l.columnWidth + 8)
-        let line = NSBezierPath()
-        line.move(to: from)
-        line.line(to: CGPoint(x: edge, y: from.y))
-        let pull = (end.x - edge) * 0.45
-        line.curve(to: end, controlPoint1: CGPoint(x: edge + pull, y: from.y), controlPoint2: CGPoint(x: end.x - pull, y: end.y))
-        line.lineWidth = 0.8 + 1.2 * on
-        let quiet: CGFloat = pointed.isEmpty ? 0.32 : 0.12
+        guard let (line, end) = leader(l, row, left: left) else { return }
+        line.lineWidth = 1 + on
+        let quiet: CGFloat = pointed.isEmpty ? 0.5 : 0.2
         (on > 0 ? tint.withAlphaComponent(max(on, quiet)) : NSColor.secondaryLabelColor.withAlphaComponent(quiet)).setStroke()
         line.stroke()
+        if on == 0 {
+            // The pad is black in either theme, so on it the line is light with a dark edge.
+            NSGraphicsContext.saveGraphicsState()
+            shell(l).addClip()
+            NSColor(white: 0.08, alpha: 0.7).setStroke()
+            line.lineWidth = 3
+            line.stroke()
+            NSColor(white: 1, alpha: quiet).setStroke()
+            line.lineWidth = 1
+            line.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+        }
         // A face button wears its own sign; a dot would cover it.
         guard PadShape.faceColors[row.key] == nil else { return }
         let r = 1.8 + 1.2 * on
