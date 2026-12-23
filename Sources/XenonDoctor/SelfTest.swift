@@ -429,6 +429,13 @@ enum SelfTest {
         check("keys: a taken key is refused", Prefs.refusal(for: "t", action: .open, current: keys)?.contains("Button tester") == true)
         check("keys: two letters are refused", Prefs.refusal(for: "ab", action: .open, current: keys) != nil)
 
+        // A flag nobody knows is caught, and what macOS adds itself is not.
+        check("flags: a slip is caught", Flags.unknown(in: ["--statsu"]) == "--statsu" && Flags.unknown(in: ["status"]) == "status" && Flags.unknown(in: ["--window", "--drak"]) == "--drak"
+              && Flags.unknown(in: ["--status", "now"]) == "now")
+        check("flags: the known ones pass", [[], ["-h"], ["--map", "factorio", "--no-repairs"], ["--add-pad", "A", "00:11", "whose - pad"], ["--measure", "tester", "30", "--pad"],
+                                             ["--window", "--frame", "900x700"], ["-NSDocumentRevisionsDebugMode", "YES"], ["-psn_0_1"]].allSatisfy { Flags.unknown(in: $0) == nil })
+        check("flags: in any order", Flags.ordered(["--dark", "--map", "factorio"]) == ["--map", "factorio", "--dark"] && Flags.ordered(["--no-repairs"]) == ["--no-repairs"])
+
         // Relative times read the way a person says them.
         let now = Date()
         check("ago: just now", Ago.text(now.addingTimeInterval(-2), now: now) == "just now")

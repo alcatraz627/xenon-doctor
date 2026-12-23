@@ -291,7 +291,7 @@ struct KeyboardPage: View {
                             }
                         }
                     } label: {
-                        Label(a.title, systemImage: a.symbol)
+                        Label { Text(a.title) } icon: { Image(systemName: a.symbol).frame(width: prefs.size(22)) }
                     }
                     .setting("key-\(a.rawValue)")
                 }
