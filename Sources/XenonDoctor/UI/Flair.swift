@@ -225,14 +225,14 @@ struct KeyCap: View {
             .fill(on ? Color.green.opacity(0.22) : Color.primary.opacity(lit ? 0.20 : 0.08)))
         .overlay(RoundedRectangle(cornerRadius: size * 0.45, style: .continuous)
             .strokeBorder(on ? Color.green.opacity(0.7) : Color.primary.opacity(lit ? 0.45 : 0.14)))
-        .accessibilityLabel(KeyMaps.name(key))
+        .accessibilityLabel(["leftRest": "Left stick, let go", "rightRest": "Right stick, let go"][key] ?? KeyMaps.name(key))
         .accessibilityValue(on ? "done" : "")
     }
 
     private var short: String {
         switch key {
-        case "leftStick": return "L stick"
-        case "rightStick": return "R stick"
+        case "leftStick", "leftRest": return "L stick"
+        case "rightStick", "rightRest": return "R stick"
         default: return KeyMaps.name(key)
         }
     }

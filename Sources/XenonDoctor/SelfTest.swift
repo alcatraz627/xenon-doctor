@@ -267,6 +267,44 @@ enum SelfTest {
         check("pads: made up, not the household's", !madeUp.contains { p in PadRegistry.builtIn.pads.contains { $0.mac == p.mac || $0.note == p.note } })
         Pads.reload()
 
+        // The tester: a stick held out is not adrift, one let go is measured, and a second
+        // pad starts with nothing ticked.
+        func after(_ steps: [(Double, Float, Float)]) -> TesterDetails.Shown {
+            let r = PadReadings(), start = Date()
+            for (t, stick, trigger) in steps {
+                var s = PadBattery.State()
+                (s.leftX, s.leftTrigger) = (stick, trigger)
+                r.update(from: s, pad: nil, at: start.addingTimeInterval(t))
+            }
+            var out = TesterDetails.Shown()
+            out.take(r)
+            return out
+        }
+        check("tester: held at the edge is not drift", after([(0, 1, 0), (5, 1, 0)]).sticks.isEmpty)
+        check("tester: held before a trip to the edge is not drift", after([(0, 0.3, 0), (5, 0.3, 0)]).sticks.isEmpty)
+        check("tester: passing the middle is not a rest", !after([(0, 1, 0), (0.1, 0.2, 0), (0.2, -0.2, 0)]).done.contains("leftRest"))
+        check("tester: let go and off centre is drift", after([(0, 1, 0), (1, 0.15, 0), (2.1, 0.15, 0)]).sticks == ["Left rests 15% off"])
+        let good = after([(0, 1, 0), (1, 0.01, 0), (2.1, 0.01, 0)])
+        check("tester: let go and home is a tick", good.sticks.isEmpty && good.done.contains("leftRest"))
+        let part = after([(0, 0, 0), (1, 0, 0.4)])
+        check("tester: a pull on its way is no fault", part.triggers.isEmpty && part.pulled == ["L2 at 40%"])
+        check("tester: three short pulls are", after([(0, 0, 0.8), (1, 0, 0), (2, 0, 0.8), (3, 0, 0), (4, 0, 0.8), (5, 0, 0)]).triggers == ["L2 stops at 80%"])
+        let tested = PadReadings()
+        var press = PadBattery.State()
+        press.buttons = ["cross"]
+        tested.test("square")
+        tested.update(from: press, pad: nil)
+        tested.test("square")
+        check("tester: the same pad keeps its ticks", tested.seen == ["cross"])
+        tested.test("circle")
+        check("tester: another pad starts with none", tested.seen.isEmpty)
+        func fact(_ chain: ChainSnapshot?, _ name: String, sees: Bool = true) -> String? { TesterDetails.path(chain, macOSSees: sees).first { $0.name == name }?.value }
+        func off(_ chain: ChainSnapshot?) -> Bool { fact(chain, "Link")?.contains("Input off") == true }
+        check("tester: Steam Input is off only when read so", off(Chain.demoPlaying) && !off(nil) && !off(unread)
+              && !off(ChainSnapshot(links: [LinkState(.steam, ok: false, detail: "x", repair: .applyPin)], takenAt: Date())))
+        check("tester: Undertale gets keys", fact(ChainSnapshot(links: [LinkState(.undertale, ok: true, detail: "running", inPlay: true)], takenAt: Date()), "Undertale") == "gets keys from this app")
+        check("tester: Factorio waits for macOS", fact(Chain.demoPlaying, "Factorio", sees: false) == "waiting for macOS" && fact(Chain.demoPlaying, "Factorio") == nil)
+
         // The chain lights from the radio to what the pointer is over, and no further.
         let chain = StatusModel()
         check("chain: nothing lit at rest", !Link.allCases.contains(where: chain.lit))

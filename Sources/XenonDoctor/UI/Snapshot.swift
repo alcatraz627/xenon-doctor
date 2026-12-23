@@ -114,12 +114,17 @@ enum Snapshot {
             (s.buttons, s.leftX, s.leftY, s.rightX, s.rightY, s.leftTrigger, s.rightTrigger) = (keys, l.0, l.1, r.0, r.1, pull.0, pull.1)
             return s
         }
-        func tester(_ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, press: String? = nil, step: (String, [String])? = nil) -> NSView {
+        func tester(_ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, press: String? = nil, step: (String, [String])? = nil,
+                    chain: ChainSnapshot = Chain.demoPlaying, two: Bool = false, before: [PadBattery.State] = []) -> NSView {
             let pane = TesterPane()
             pane.frame.size = size
+            pane.update(chain, busy: nil)
             PadBattery.shared.rehearse(s, pad: pad, charge: 85)
+            if two { PadBattery.shared.rehearse(s, pad: Pads.known[1], charge: 40) }
+            pane.readings.test(pad.bareMAC)
+            for (i, b) in before.enumerated() { pane.readings.update(from: b, pad: pad, at: Date().addingTimeInterval(Double(i - before.count) * 2)) }
             pane.start()
-            PadBattery.shared.rehearse(nil, pad: pad)
+            for p in Pads.known { PadBattery.shared.rehearse(nil, pad: p) }
             return ground(pane, size, keep: nil) {
                 guard let scene = pane.scene else { return }
                 if let key = over ?? press, let at = scene.place(of: key), let e = mouse(press == nil ? .mouseMoved : .leftMouseDown, at, in: scene) {
@@ -142,10 +147,12 @@ enum Snapshot {
         }
         let small = NSSize(width: 560, height: 400), large = NSSize(width: 960, height: 760)
         return [
-            ("tester-nopad", { tester(nil) }), ("tester-nopad-over-step", { tester(nil, step: ("hold", ["share", "ps"])) }),
+            ("tester-nopad", { tester(nil, chain: Chain.demoHeldBack) }), ("tester-nopad-over-step", { tester(nil, step: ("hold", ["share", "ps"]), chain: Chain.demoFixable) }),
+            ("tester-drift", { tester(state([], l: (0.15, 0)), two: true, before: [state([], l: (0.95, 0), pull: (0.8, 0)), state([], l: (0.15, 0)), state([], l: (0.15, 0), pull: (0.8, 0)), state([], l: (0.15, 0)),
+                                                                     state([], l: (0.15, 0), pull: (0.8, 0)), state([], l: (0.15, 0))]) }),
             ("tester-idle", { tester(state([])) }), ("tester-over-cross", { tester(state([]), over: "cross") }), ("tester-click-r2", { tester(state([]), press: "R2") }),
             ("tester-pressed", { tester(state(["cross", "up", "L1", "touchpad"], l: (-0.8, 0.6), r: (0.9, -0.2), pull: (0.4, 1))) }),
-            ("tester-small", { tester(nil, small) }), ("tester-large", { tester(state(["triangle"]), large) }),
+            ("tester-small", { tester(nil, small, chain: Chain.demoFixable) }), ("tester-large", { tester(state(["triangle"]), large) }),
             ("map-stardew", { map(.stardew, nil) }), ("map-over-square", { map(.stardew, state([]), over: "square") }),
             ("map-pressed", { map(.undertale, state(["cross", "left"], r: (0.9, 0))) }),
             ("map-factorio-chord", { map(.factorio, state([]), chord: 18) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),

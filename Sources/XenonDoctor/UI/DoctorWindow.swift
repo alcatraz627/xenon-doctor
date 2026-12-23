@@ -65,7 +65,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     /// Called with the repair a Status-tab button asks for; the menu controller runs it.
     var onRepair: ((RepairKind) -> Void)? {
         get { status.onRepair }
-        set { status.onRepair = newValue }
+        set { status.onRepair = newValue; tester.details.onRepair = newValue ?? { _ in } }
     }
     var onCheckNow: (() -> Void)? {
         get { status.onCheckNow }
@@ -82,6 +82,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
 
     func update(_ snap: ChainSnapshot?, busy: RepairKind?, arrived: [Link: LinkState] = [:], checking: Bool = false) {
         status.update(snap, busy: busy, arrived: arrived, checking: checking)
+        tester.update(snap, busy: busy)
     }
 
     func show(_ tab: Tab) { show(tab.page.id) }
