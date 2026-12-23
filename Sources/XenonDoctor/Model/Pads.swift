@@ -94,12 +94,16 @@ enum Pads {
         return out
     }
 
-    static func reload() { lock.lock(); cached = nil; lock.unlock() }
+    static func reload() { lock.lock(); cached = nil; lock.unlock(); tell() }
+
+    /// Posted on the main thread when the list may be another one.
+    static let changed = Notification.Name("XenonDoctor.padListChanged")
+    private static func tell() { DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) } }
 
     /// Reads the list again when the file has changed since, by `--add-pad` or by hand.
     static func follow() {
         lock.lock(); defer { lock.unlock() }
-        if let c = cached, c.1 != "made up", fileDate() != stamp { cached = nil }
+        if let c = cached, c.1 != "made up", fileDate() != stamp { cached = nil; tell() }
     }
 
     /// Uses the made-up pads until this run ends, whatever the household's list says or lacks.

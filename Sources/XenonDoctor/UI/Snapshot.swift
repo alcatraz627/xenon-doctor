@@ -162,6 +162,10 @@ enum Snapshot {
             ("map-factorio-chord", { map(.factorio, state([]), chord: 16) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
             ("map-small", { map(.factorio, nil, small) }), ("map-factorio", { map(.factorio, nil, NSSize(width: 720, height: 535)) }),
             ("guide", { ground(GuideWindow.scrollView(), NSSize(width: 640, height: 580), keep: nil) }),
+            ("guide-jump", {
+                let guide = GuideScroll()
+                return ground(guide, NSSize(width: 640, height: 580), keep: nil) { guide.go(to: 3) }
+            }),
             ("guide-end", {
                 let guide = GuideWindow.scrollView()
                 return ground(guide, NSSize(width: 640, height: 580), keep: nil) { guide.documentView?.scroll(NSPoint(x: 0, y: 1e5)) }
