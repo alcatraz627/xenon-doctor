@@ -118,6 +118,13 @@ enum SelfTest {
         check("file answer: a change is seen", counted.answer(scrap) { $0.count } == 5)
         try? "".write(to: scrap, atomically: true, encoding: .utf8)
         check("file answer: an empty file", counted.answer(scrap) { $0.count } == 0)
+        // A link to a file: the file changes, the link itself does not.
+        let link = scrap.appendingPathExtension("link")
+        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: scrap)
+        check("file answer: a link", counted.answer(link) { $0.count } == 0)
+        try? "seven".write(to: scrap, atomically: true, encoding: .utf8)
+        check("file answer: a change behind a link is seen", counted.answer(link) { $0.count } == 5)
+        try? FileManager.default.removeItem(at: link)
         try? FileManager.default.removeItem(at: scrap)
 
         // Steam's controller log: the last pad it opened; nothing in an empty or broken log.

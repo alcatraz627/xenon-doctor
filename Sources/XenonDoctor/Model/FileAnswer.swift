@@ -5,7 +5,7 @@ import Foundation
 /// The rows are read every five seconds while someone looks, and most of what they read
 /// (Steam's logs and settings, Factorio's config) has not changed since the last time.
 /// The file's size, date and number on disk are checked on every read, so a change by
-/// Steam or a game is seen on the very next one.
+/// Steam or a game is seen on the very next one. A link is followed to the file it names.
 final class FileAnswer<Answer> {
     private struct Stamp: Equatable { let size: Int, changed: Date, inode: UInt64 }
     private let lock = NSLock()
@@ -16,7 +16,7 @@ final class FileAnswer<Answer> {
     /// `work` gets the file's text. Nil when the file cannot be read. `name` keeps apart
     /// two questions asked of the same file.
     func answer(_ url: URL, _ name: String = "", work: (String) -> Answer) -> Answer? {
-        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path) else { return nil }
         let stamp = Stamp(size: (a[.size] as? Int) ?? -1, changed: (a[.modificationDate] as? Date) ?? .distantPast,
                           inode: (a[.systemFileNumber] as? UInt64) ?? 0)
         let key = url.path + "\u{0}" + name
