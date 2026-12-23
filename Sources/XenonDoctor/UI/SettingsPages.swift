@@ -265,16 +265,17 @@ struct UpdatesPage: View {
 
 struct KeyboardPage: View {
     @ObservedObject var prefs = Prefs.shared
-    @State private var drafts: [Prefs.Action: String] = [:]
-    @State private var problem: String?
+    @State private var refused: (action: Prefs.Action, why: String)?
 
     private let fixed: [(String, String)] = [
-        ("Cmd-,", "Settings"),
-        ("Cmd-Q", "Quit Xenon Doctor"),
-        ("Cmd-W", "Close the window"),
-        ("Cmd-1 to Cmd-6", "Pick a tab in the window"),
-        ("Ctrl-Tab", "Next tab; with Shift, the one before"),
-        ("Esc", "Close the panel"),
+        ("⌘,", "Settings"),
+        ("⌘F", "Search Settings"),
+        ("⌘Q", "Quit Xenon Doctor"),
+        ("⌘W", "Close the window"),
+        ("⌘1 to ⌘6", "Pick a tab in the window"),
+        ("⌃Tab, ⌃⇧Tab", "Next tab, the one before"),
+        ("⌘+, ⌘−, ⌘0", "Text size"),
+        ("esc", "Close the panel"),
     ]
 
     var body: some View {
@@ -282,32 +283,32 @@ struct KeyboardPage: View {
             Section {
                 ForEach(Prefs.Action.allCases) { a in
                     LabeledContent {
-                        HStack(spacing: 4) {
-                            Text("Cmd-").foregroundStyle(.secondary)
-                            TextField("", text: binding(a))
-                                .frame(width: 34)
-                                .multilineTextAlignment(.center)
-                                .onSubmit { save(a) }
-                                .help("Type one letter or digit")
+                        HStack(spacing: 10) {
+                            // Beside its key, where there is always room, so nothing moves.
+                            if let r = refused, r.action == a { Text(r.why).font(.system(size: prefs.size(11))).foregroundStyle(.red) }
+                            KeyRecorder(key: prefs.key(a), name: a.title) { typed in
+                                refused = prefs.setKey(a, typed).map { (a, $0) }
+                            }
                         }
                     } label: {
                         Label(a.title, systemImage: a.symbol)
                     }
                     .setting("key-\(a.rawValue)")
                 }
-                if let problem { Text(problem).font(.system(size: Prefs.shared.size(11))).foregroundStyle(.red) }
                 HStack {
                     Text("Works while the panel is open.").font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Reset to defaults") { prefs.resetKeys(); drafts = [:]; problem = nil }
-                        .help("Back to Cmd-O, Cmd-T, Cmd-M and Cmd-G")
+                    Button { prefs.resetKeys(); refused = nil } label: {
+                        Label("Reset", systemImage: "arrow.counterclockwise").padding(.horizontal, 8).padding(.vertical, 4)
+                    }
+                    .buttonStyle(SoftButton()).help("Back to ⌘O, ⌘T, ⌘M and ⌘G")
                 }
             } header: {
                 Label("Panel shortcuts, changeable", systemImage: "keyboard.fill").foregroundStyle(.orange)
             }
             Section {
                 ForEach(fixed, id: \.0) { k, what in
-                    LabeledContent(what) { Text(k).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
+                    LabeledContent(what) { Text(k).foregroundStyle(.secondary) }
                 }
             } header: {
                 Label("Standard shortcuts", systemImage: "command").foregroundStyle(.orange).setting("keys")
@@ -315,20 +316,50 @@ struct KeyboardPage: View {
         }
         .formStyle(.grouped)
     }
+}
 
-    private func binding(_ a: Prefs.Action) -> Binding<String> {
-        Binding(get: { drafts[a] ?? prefs.key(a).uppercased() },
-                set: { v in drafts[a] = String(v.suffix(1)).uppercased(); save(a) })
+/// A shortcut drawn as one key. A press on it waits for the next key, which takes its
+/// place; esc, or a press elsewhere, leaves it as it was.
+struct KeyRecorder: View {
+    let key: String, name: String
+    let onKey: (String) -> Void
+    @ObservedObject var prefs = Prefs.shared
+    @State private var watch: Any?
+    @State private var over = false
+
+    var body: some View {
+        let waiting = watch != nil
+        Button { waiting ? stop() : listen() } label: {
+            Text(waiting ? "Press a key" : "⌘\(key.uppercased())")
+                .font(.system(size: prefs.size(13), weight: .semibold, design: .rounded))
+                .foregroundStyle(waiting ? Color.accentColor : .primary)
+                .padding(.horizontal, 10).frame(minWidth: prefs.size(46), minHeight: prefs.size(24))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(over ? 0.16 : 0.09)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(waiting ? Color.accentColor : .primary.opacity(0.22)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { over = $0 }
+        .help(waiting ? "esc keeps it" : "Change this key")
+        .accessibilityLabel("\(name) shortcut, command \(key.uppercased())")
+        .onDisappear(perform: stop)
     }
 
-    private func save(_ a: Prefs.Action) {
-        guard let d = drafts[a], !d.isEmpty else { return }
-        if let why = prefs.setKey(a, d) {
-            problem = why
-        } else {
-            problem = nil
-            drafts[a] = nil
+    private func listen() {
+        watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in
+            if e.type == .leftMouseDown {
+                if !over { stop() }   // a press on the key itself is the button's to answer
+                return e
+            }
+            stop()
+            if e.keyCode != 53 { onKey(e.charactersIgnoringModifiers ?? "") }
+            return nil
         }
+    }
+
+    private func stop() {
+        if let watch { NSEvent.removeMonitor(watch) }
+        watch = nil
     }
 }
 

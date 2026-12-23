@@ -39,7 +39,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     ] + Prefs.Action.allCases.map { .init("key-\($0.rawValue)", $0.title, page: "keyboard", words: "shortcut key panel") }
       + [.init("keys", "Standard shortcuts", page: "keyboard", words: "keys cmd quit close esc")],
         pages: settings, kept: "settings.search")
-    /// What Ctrl-Tab and Cmd with a digit go through, in the order the bar shows them.
+    /// What ⌃Tab and ⌘ with a digit go through, in the order the bar shows them.
     private static var order: [String] { Tab.allCases.map(\.page.id) + ["settings", "about"] }
 
     /// Every way of reaching a tab lands here. The tester and the map poll only while

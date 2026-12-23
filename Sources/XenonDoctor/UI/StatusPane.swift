@@ -409,13 +409,13 @@ private struct GameTile: View {
             Disc(state: state, link: link, size: prefs.size(40), lit: over, live: up)
             Text(link.title).font(.system(size: prefs.size(13), weight: .semibold))
             if let state {
-                Text(state.detail).font(.system(size: prefs.size(11.5))).foregroundStyle(state.ok ? .secondary : .primary)
+                Text(state.detail).font(.system(size: prefs.size(11.5))).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 SkeletonBar(width: 80, height: prefs.size(9)).padding(.vertical, 3)
             }
             if let reach = link.reach {
-                Text(reach).font(.system(size: prefs.size(10.5))).foregroundStyle(over ? .secondary : .tertiary)
+                Text(reach).font(.system(size: prefs.size(10.5))).foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)
@@ -477,7 +477,7 @@ private struct StatusFoot: View {
     var body: some View {
         HStack(spacing: 8) {
             if let at = foot.now.readAt, !foot.now.checking {
-                Text("Checked \(Ago.text(at))  ·  Xenon Doctor \(Updater.currentVersion)").foregroundStyle(.tertiary)
+                Text("Checked \(Ago.text(at))  ·  Xenon Doctor \(Updater.currentVersion)").foregroundStyle(.secondary)
                     .help("Rows read \(Ago.absolute(at))")
             } else {
                 let waiting = Link.allCases.filter { model.shown.rows[$0] == nil }.map(\.title)

@@ -20,25 +20,35 @@ final class Prefs: ObservableObject {
         var title: String { rawValue.capitalized }
     }
 
-    /// A panel action whose Cmd shortcut the owner can change. The standard keys (Cmd-Q,
-    /// Cmd-W, Cmd-comma, Cmd-1 to Cmd-4) are fixed and listed separately in Settings.
+    /// A place the panel opens, whose ⌘ shortcut the owner can change. The standard keys are
+    /// fixed and listed separately in Settings.
     enum Action: String, CaseIterable, Identifiable {
         case open, tester, map, guide
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .open: return "Open Xenon Doctor"
+            case .open: return "Status"
             case .tester: return "Button tester"
             case .map: return "Controller map"
             case .guide: return "Controller guide"
             }
         }
+        /// The one word under its icon in the panel.
+        var word: String {
+            switch self {
+            case .open: return "Status"
+            case .tester: return "Test"
+            case .map: return "Map"
+            case .guide: return "Guide"
+            }
+        }
+        /// The same icon as the tab it opens.
         var symbol: String {
             switch self {
-            case .open: return "macwindow"
-            case .tester: return "dot.circle.and.hand.point.up.left.fill"
-            case .map: return "map.fill"
-            case .guide: return "book.fill"
+            case .open: return DoctorWindow.Tab.status.page.symbol
+            case .tester: return DoctorWindow.Tab.tester.page.symbol
+            case .map: return DoctorWindow.Tab.map.page.symbol
+            case .guide: return DoctorWindow.Tab.guide.page.symbol
             }
         }
         var defaultKey: String {
@@ -51,8 +61,9 @@ final class Prefs: ObservableObject {
         }
     }
 
-    /// Keys that already mean something everywhere, so they cannot be given to an action.
-    static let reservedKeys: Set<String> = ["q", "w", ",", "h", "1", "2", "3", "4"]
+    /// Keys that already mean something everywhere, so they cannot be given to an action:
+    /// the standard ones, search, the text size, and a digit for each tab.
+    static let reservedKeys: Set<String> = ["q", "w", ",", "h", "f", "0", "1", "2", "3", "4", "5", "6"]
 
     private let defaults = UserDefaults.standard
     /// Off while pictures are drawn at every size, so the person's own choice is left alone.
@@ -68,7 +79,10 @@ final class Prefs: ObservableObject {
         textSize = SettingsKit.Size(rawValue: defaults.string(forKey: "textSize") ?? "") ?? .medium
         channel = Channel(rawValue: defaults.string(forKey: "updateChannel") ?? "") ?? .stable
         var k: [Action: String] = [:]
-        for a in Action.allCases { k[a] = defaults.string(forKey: "key.\(a.rawValue)") ?? a.defaultKey }
+        for a in Action.allCases {
+            // A key chosen before it was reserved goes back to the default.
+            k[a] = defaults.string(forKey: "key.\(a.rawValue)").flatMap { Prefs.reservedKeys.contains($0) ? nil : $0 } ?? a.defaultKey
+        }
         keys = k
     }
 
@@ -90,15 +104,15 @@ final class Prefs: ObservableObject {
 
     /// Why a key cannot be used for an action, or nil when it can. Kept pure for the self-test.
     static func refusal(for k: String, action: Action, current: [Action: String]) -> String? {
-        guard k.count == 1, let c = k.first, c.isLetter || c.isNumber else { return "Use one letter or digit." }
-        if reservedKeys.contains(k) { return "Cmd-\(k.uppercased()) is a standard Mac shortcut." }
+        guard k.count == 1, let c = k.first, c.isLetter || c.isNumber else { return "One letter or digit" }
+        if reservedKeys.contains(k) { return "⌘\(k.uppercased()) has a fixed use" }
         if let other = current.first(where: { $0.key != action && $0.value == k })?.key {
-            return "Cmd-\(k.uppercased()) already opens \(other.title)."
+            return "⌘\(k.uppercased()) opens \(other.title)"
         }
         return nil
     }
 
-    /// The action a Cmd-key press in the panel asks for, if any.
+    /// The action a ⌘ press in the panel asks for, if any.
     func action(forKey k: String) -> Action? {
         keys.first { $0.value == k.lowercased() }?.key
     }

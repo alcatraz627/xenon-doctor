@@ -278,7 +278,9 @@ final class StatusItemController: NSObject {
         switch a {
         case .open: doctor.show(.status)
         case .tester: doctor.show(.tester)
-        case .map: doctor.show(.map)
+        case .map:
+            // The game that is up is the one whose buttons are being looked for.
+            if let game = model.snapshot?.menuBar.links.first(where: { $0.link.isGame }).flatMap({ Game.forLink($0.link) }) { doctor.showMap(for: game) } else { doctor.show(.map) }
         case .guide: doctor.show(.guide)
         }
         schedule()

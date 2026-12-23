@@ -425,6 +425,7 @@ enum SelfTest {
         check("keys: a free letter is fine", Prefs.refusal(for: "b", action: .open, current: keys) == nil)
         check("keys: own key is fine", Prefs.refusal(for: "o", action: .open, current: keys) == nil)
         check("keys: Cmd-Q is refused", Prefs.refusal(for: "q", action: .open, current: keys) != nil)
+        check("keys: every tab's digit is refused", (1...DoctorWindow.pages.count + 1).allSatisfy { Prefs.refusal(for: "\($0)", action: .open, current: keys) != nil })
         check("keys: a taken key is refused", Prefs.refusal(for: "t", action: .open, current: keys)?.contains("Button tester") == true)
         check("keys: two letters are refused", Prefs.refusal(for: "ab", action: .open, current: keys) != nil)
 

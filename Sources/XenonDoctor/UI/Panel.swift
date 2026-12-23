@@ -104,7 +104,7 @@ struct PanelView: View {
             .buttonStyle(SoftButton())
             // The panel opens with no control picked; a ring on the gear reads as a selection.
             .focusable(false)
-            .hoverHint("Settings (Cmd-,)", $hint)
+            .hoverHint("Settings  ⌘,", $hint)
             .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
@@ -205,24 +205,28 @@ struct PanelView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(Prefs.Action.allCases) { a in
-                Button { model.onAction(a) } label: {
-                    Image(systemName: a.symbol).font(.system(size: 13)).frame(width: 30, height: 24)
-                }
+                Button { model.onAction(a) } label: { place(a.symbol, a.word) }
+                    .buttonStyle(SoftButton())
+                    .hoverHint("\(a.title)  ⌘\(prefs.key(a).uppercased())", $hint)
+                    .accessibilityLabel(a.title)
+            }
+            Spacer(minLength: 0)
+            Button { NSApp.terminate(nil) } label: { place("power", "Quit") }
                 .buttonStyle(SoftButton())
-                .hoverHint("\(a.title) (Cmd-\(prefs.key(a).uppercased()))", $hint)
-                .accessibilityLabel(a.title)
-            }
-            Spacer()
-            Button { NSApp.terminate(nil) } label: {
-                Image(systemName: "power").font(.system(size: 13)).frame(width: 30, height: 24)
-            }
-            .buttonStyle(SoftButton())
-            .hoverHint("Quit Xenon Doctor (Cmd-Q)", $hint)
-            .accessibilityLabel("Quit Xenon Doctor")
+                .hoverHint("Quit Xenon Doctor  ⌘Q", $hint)
+                .accessibilityLabel("Quit Xenon Doctor")
         }
         .padding(.horizontal, 8).padding(.top, 6)
+    }
+
+    private func place(_ symbol: String, _ word: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: prefs.size(13))).frame(height: prefs.size(16))
+            Text(word).font(.system(size: prefs.size(10), weight: .medium)).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: prefs.size(38)).padding(.horizontal, 5).padding(.vertical, 4)
     }
 
     /// The panel's tooltip line. With nothing under the pointer it says when the rows were
@@ -230,7 +234,7 @@ struct PanelView: View {
     private var hintLine: some View {
         Text(hint.isEmpty ? restingHint : hint)
             .font(.system(size: prefs.size(11)))
-            .foregroundStyle(hint.isEmpty ? .tertiary : .secondary)
+            .foregroundStyle(hint.isEmpty ? .secondary : .primary)
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
