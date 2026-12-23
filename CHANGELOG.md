@@ -6,7 +6,7 @@ with its zip, which the app's update row installs.
 ## Unreleased
 
 ### Fixed
-- With two pads on, each shows its own charge, in the app and in the widget.
+- With two pads on, the widget shows each its own charge.
 - A pad the Mac has not recognised yet shows as on, and one that has gone goes off at once.
 - A copy started from the build folder and the installed app no longer run side by side.
 - A change to a Steam or Factorio file that is a link is seen on the next read.
