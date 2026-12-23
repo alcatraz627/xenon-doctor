@@ -81,7 +81,7 @@ case "--check-update":
         switch state {
         case .available(let r): print("update available: \(r.tag) at \(r.zipURL) (running \(Updater.currentVersion))")
         case .upToDate: print("up to date: \(Updater.currentVersion)")
-        case .failed(let why): print("check failed: \(why)")
+        case .failed(let why): print(why)
         default: print("state: \(state)")
         }
         done = true

@@ -375,6 +375,40 @@ enum SelfTest {
         check("update: beta takes the newest pre-release", Updater.newest(inList: list)?.tag == "v0.6.0-beta")
         check("update: an empty list has none", Updater.newest(inList: "[]".data(using: .utf8)!) == nil)
 
+        // What the updater says after a check that failed, and after a change of channel.
+        var kept: Data?, channel = Prefs.Channel.stable
+        var waiting: [(Data?, URLResponse?, Error?) -> Void] = []
+        func updater() -> Updater { Updater(load: { kept }, save: { kept = $0 }, channel: { channel }, ask: { waiting.append($1) }) }
+        func reply(_ i: Int, _ body: Data?) {
+            waiting[i](body, HTTPURLResponse(url: URL(string: "https://x")!, statusCode: body == nil ? 503 : 200, httpVersion: nil, headerFields: nil), nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        func says(_ tag: String, _ u: Updater) -> Bool { if case .available(let r) = u.state { return r.tag == tag } else { return false } }
+        let big = String(data: list, encoding: .utf8)!.replacingOccurrences(of: "v0.6.0", with: "v90.6.0").data(using: .utf8)!
+        let plain = "{\"tag_name\":\"v80.0.0\",\"assets\":[{\"name\":\"a.zip\",\"browser_download_url\":\"https://x/a.zip\"}]}".data(using: .utf8)!
+        updater().startPolling()
+        reply(0, nil)
+        let again = updater()
+        again.startPolling()
+        check("update: a failed check is not up to date after a relaunch", again.state == .checking && again.lastCheck == nil)
+        reply(1, nil)
+        if case .failed = again.state {} else { failures.append("update: a failure stays in sight") }
+        channel = .beta
+        let u = updater()
+        u.check()
+        reply(2, big)
+        let restarted = updater()
+        restarted.startPolling()
+        check("update: a relaunch still offers what was found", says("v90.6.0-beta", u) && says("v90.6.0-beta", restarted) && waiting.count == 3)
+        u.check()
+        channel = .stable
+        u.channelChanged()
+        check("update: the other channel withdraws the offer", u.state == .checking && waiting.count == 5)
+        reply(3, big)
+        check("update: a late answer for the old channel is dropped", u.state == .checking)
+        reply(4, plain)
+        check("update: the new channel's answer counts", says("v80.0.0", u))
+
         // One copy only, whether it runs from the app or from the build folder.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("xenon-self-test-\(getpid())")
         check("one copy: claimed", Xenon.onlyCopy(in: folder))

@@ -1,5 +1,6 @@
 import AppKit
 import ClaudeMacKit
+import Combine
 import GameController
 import SwiftUI
 
@@ -21,6 +22,7 @@ final class StatusItemController: NSObject {
     }
     private var hoverWork: DispatchWorkItem?
     private var widget: DesktopWidget?
+    private var channelWatch: AnyCancellable?
 
     private var timer: Timer?
     private var busy = false
@@ -78,6 +80,7 @@ final class StatusItemController: NSObject {
         }
         doctor.onVisibilityChange = { [weak self] in self?.schedule() }
         updater.startPolling()
+        channelWatch = Prefs.shared.$channel.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updater.channelChanged() }
         model.lastUpdateCheck = updater.lastCheck
     }
 

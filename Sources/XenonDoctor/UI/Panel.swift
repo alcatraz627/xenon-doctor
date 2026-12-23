@@ -197,7 +197,7 @@ struct PanelView: View {
             return AnyView(Label("Updating, the app will relaunch", systemImage: "hourglass")
                 .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8))
         case .failed(let why):
-            return AnyView(Text("Update failed: \(why)").font(.system(size: prefs.size(11)))
+            return AnyView(Text(why).font(.system(size: prefs.size(11)))
                 .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8))
         default:
             return nil

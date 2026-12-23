@@ -272,7 +272,7 @@ struct UpdatesPage: View {
         case .upToDate: return "Up to date"
         case .downloading: return "Downloading"
         case .available(let r): return "\(r.tag) is ready"
-        case .failed(let why): return "Check failed: \(why)"
+        case .failed(let why): return why
         }
     }
 }
