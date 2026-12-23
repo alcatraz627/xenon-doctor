@@ -450,7 +450,7 @@ struct SkeletonBar: View {
         RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(width: width, height: height).opacity(dim ? 0.4 : 1)
             .onAppear {
                 guard !Motion.still else { return }
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+                withAnimation(Motion.breathe) { dim = true }
             }
             .accessibilityHidden(true)
     }

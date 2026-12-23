@@ -86,7 +86,7 @@ struct WindowPage: View {
         .environment(\.settingsKitScale, prefs.textSize.text())
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .id(place.id).transition(.opacity)
-        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.14), value: place.id)
+        .animation(Motion.fast, value: place.id)
     }
 
     /// The app's own updater, which also installs what it finds.

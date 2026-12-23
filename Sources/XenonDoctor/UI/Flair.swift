@@ -2,14 +2,9 @@ import AppKit
 import ClaudeMacKit
 import SwiftUI
 
-/// The two speeds and the one spring everything here moves with
-/// (`~/.claude/features/mac-apps/motion.md`). Nil with Reduce Motion on.
-enum Motion {
-    static var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static var fast: Animation? { still ? nil : .timingCurve(0.2, 0, 0, 1, duration: 0.13) }
-    static var slow: Animation? { still ? nil : .timingCurve(0.2, 0, 0, 1, duration: 0.26) }
-    static var move: Animation? { still ? nil : .spring(response: 0.3, dampingFraction: 0.85) }
-}
+/// The speeds and the spring everything here moves with, shared with the
+/// owner's other apps.
+typealias Motion = KitMotion
 
 /// A pad's charge as its row says it: "battery 85%" or "charging 70%".
 struct Charge: Equatable {
