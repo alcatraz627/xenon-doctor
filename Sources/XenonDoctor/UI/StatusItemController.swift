@@ -4,7 +4,7 @@ import GameController
 import SwiftUI
 
 /// The menu bar item and what hangs from it. The glyph is a game controller tinted by the
-/// worst link: green all fine, yellow one click fixes it, red needs a person. When
+/// worst link: green all fine, grey not known, yellow a button fixes it, red needs a person. When
 /// something is wrong a two-word hint sits next to it. Hovering shows a small card with
 /// the one thing wrong; clicking opens the panel with every row, its fix button, and the
 /// ways into the window and Settings.
@@ -158,7 +158,7 @@ final class StatusItemController: NSObject {
             .withSymbolConfiguration(cfg)
         image?.isTemplate = false
         button.image = image
-        if let worst = snap?.worst {
+        if let worst = snap?.worst, worst.severity > .unknown {
             button.title = " " + worst.shortHint
             button.imagePosition = .imageLeading
             button.font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -168,7 +168,7 @@ final class StatusItemController: NSObject {
         }
         // The hover card replaces the tooltip; the spoken name carries the state.
         button.toolTip = nil
-        button.setAccessibilityValue(snap.map { $0.severity.word } ?? "checking")
+        button.setAccessibilityValue(snap.map { $0.headline } ?? "checking")
     }
 
     // MARK: hover card

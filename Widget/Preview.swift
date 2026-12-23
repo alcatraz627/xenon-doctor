@@ -16,8 +16,9 @@ struct Preview {
         let all: [(String, PadState?)] = [
             ("playing", .init(word: "Playing", level: 0, playing: true, trouble: nil, pads: [on, low], rows: rows([:], idle: [4, 5]))),
             ("fine", .init(word: "All fine", level: 0, playing: false, trouble: nil, pads: [on, away], rows: rows([:], idle: [2, 3, 4, 5]))),
-            ("fix", .init(word: "One click to fix", level: 1, playing: false, trouble: "Controller: paired, not connected", pads: [.init(mark: "SQUARE", on: false), away], rows: rows([1: 1], idle: [3, 4, 5]))),
-            ("you", .init(word: "Needs you", level: 2, playing: false, trouble: "Bluetooth: not answering", pads: [.init(mark: "SQUARE", on: false), away], rows: rows([0: 2, 1: 2], idle: [3, 4, 5]))),
+            ("unread", .init(word: "Waiting for Steam", level: 3, playing: false, trouble: "Steam: running (last read 9:41 PM)", pads: [on, away], rows: rows([2: 3], idle: [3, 4, 5]))),
+            ("fix", .init(word: "Press PS on SQUARE", level: 1, playing: false, trouble: "Controller: paired, not connected", pads: [.init(mark: "SQUARE", on: false), away], rows: rows([1: 1], idle: [3, 4, 5]))),
+            ("you", .init(word: "Turn Bluetooth off and on", level: 2, playing: false, trouble: "Bluetooth: not answering", pads: [.init(mark: "SQUARE", on: false), away], rows: rows([0: 2, 1: 2], idle: [3, 4, 5]))),
             ("none", nil)]
         for (n, s) in all { WidgetShots.draw(n, [.systemSmall, .systemMedium], to: out) { PadsView(family: $0, entry: .init(date: Date(), state: s, cost: cost)) } }
     }

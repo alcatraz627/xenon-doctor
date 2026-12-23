@@ -230,7 +230,24 @@ enum SelfTest {
         check("charge: none", Charge(detail: "SQUARE paired, not connected") == nil && Charge(detail: "battery %") == nil && Charge(detail: "") == nil)
         check("charge: words left", Charge.without("SQUARE connected, battery 85%") == "SQUARE connected" && Charge.without("on") == "on")
         let old = Chain.stale(LinkState(.pad, ok: true, detail: "SQUARE connected, battery 85%")).detail
-        check("charge: an old reading says so and shows no figure", Charge.without(old) == "SQUARE connected (last reading)" && Charge(detail: old) == nil)
+        check("charge: an old reading says so and shows no figure", old.hasPrefix("SQUARE connected (last read ") && Charge(detail: old) == nil)
+
+        // A read that got no answer is not fine: no green, no "all fine", no celebration.
+        let unread = ChainSnapshot(links: Chain.demoPlaying.links.map { $0.link == .steam ? Chain.stale($0) : $0 }, takenAt: Date())
+        check("unread: not called fine", unread.severity == .unknown && !unread.playing && unread.headline == "waiting for Steam")
+        check("unread: again, still not fine", Chain.stale(Chain.stale(LinkState(.steam, ok: true, detail: "running"))).severity == .unknown)
+        check("unread: what was broken still is", Chain.stale(LinkState(.steam, ok: false, detail: "x", repair: .applyPin)).severity == .fixable)
+        check("unread: the cable is not lit", Cable.Flow.below(1, unread.links) == .unknown && Cable.Flow.below(2, unread.links) == .dead)
+
+        // The headline is the next step, and only a fix that finishes here is yellow.
+        check("next: a pad that is off", Chain.demoFixable.headline == "press PS on SQUARE" && Chain.demoFixable.severity == .fixable)
+        check("next: a fix elsewhere needs you", LinkState(.steam, ok: false, detail: "not installed", repair: .installSteam).severity == .needsYou)
+        check("next: no list is not no pad", PadProbe.nonePaired(listed: false).detail != PadProbe.nonePaired(listed: true).detail)
+        let tab = StatusModel()
+        tab.shown.rows = Dictionary(uniqueKeysWithValues: Chain.demoPlaying.links.map { ($0.link, $0) })
+        check("game: reached", tab.through)
+        tab.shown.rows[.pad] = Chain.demoFixable.state(.pad)
+        check("game: not reached past a break", !tab.through)
 
         // The pads on the widget: each with its own charge, on even while macOS has not
         // recognised it, off once it has gone.

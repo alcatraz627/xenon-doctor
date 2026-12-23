@@ -21,9 +21,10 @@ final class DesktopWidget {
     }
 
     static func state(of snap: ChainSnapshot) -> PadState {
-        let word = snap.severity.word, worst = snap.worst
+        let worst = snap.worst
+        func level(_ s: Severity) -> Int { [.fine: 0, .fixable: 1, .needsYou: 2, .unknown: 3][s]! }
         return PadState(
-            word: snap.playing ? "Playing" : word.prefix(1).uppercased() + word.dropFirst(), level: snap.severity.rawValue, playing: snap.playing,
+            word: snap.playing ? "Playing" : snap.title, level: level(snap.severity), playing: snap.playing,
             trouble: worst.map { "\($0.link.title): \($0.detail)" },
             pads: Pads.known.map { p in
                 let on = LivePads.on(snap, p)
@@ -31,7 +32,7 @@ final class DesktopWidget {
             },
             rows: Link.allCases.map { l in
                 let s = snap.state(l)
-                return .init(title: l.title, symbol: l.symbol, level: s.map { $0.ok ? 0 : $0.severity.rawValue } ?? 0, idle: s?.idle ?? true)
+                return .init(title: l.title, symbol: l.symbol, level: level(s?.severity ?? .unknown), idle: s?.idle ?? true)
             })
     }
 }

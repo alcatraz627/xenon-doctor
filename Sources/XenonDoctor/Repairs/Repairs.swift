@@ -249,6 +249,8 @@ struct GoThere: Repair {
 
     var url: URL {
         switch kind {
+        case .openBluetooth:
+            return URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!
         case .openBluetoothPrivacy:
             return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
         case .openAccessibility:
@@ -269,6 +271,7 @@ struct GoThere: Repair {
         }
         Thread.sleep(forTimeInterval: 1.5)
         switch kind {
+        case .openBluetooth: return PadProbe().read()
         case .openBluetoothPrivacy: return RadioProbe().read()
         case .openAccessibility: return GameProbe(game: .undertale).read()
         case .installSteam: return SteamProbe().read()
@@ -288,7 +291,7 @@ enum Repairs {
         case .clearPadBlock: return ClearPadBlock()
         case .relaunchGame, .relaunchFactorio, .relaunchUndertale: return RelaunchGame(game: Game.forRelaunch(kind) ?? .stardew)
         case .enableFactorioPad: return EnableFactorioPad()
-        case .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return GoThere(kind: kind)
+        case .openBluetooth, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return GoThere(kind: kind)
         }
     }
 

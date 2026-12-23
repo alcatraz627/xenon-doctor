@@ -1,9 +1,10 @@
 import Foundation
 import AppKit
 
-/// Green: fine. Yellow: broken, and one button fixes it. Red: broken, and only a person can fix it.
+/// Green: fine. Grey: the last check got no answer, so nobody knows. Yellow: broken, and one
+/// button fixes it. Red: broken, and only a person can fix it.
 enum Severity: Int, Comparable {
-    case fine = 0, fixable = 1, needsYou = 2
+    case fine = 0, unknown, fixable, needsYou
 
     static func < (a: Severity, b: Severity) -> Bool { a.rawValue < b.rawValue }
 
@@ -11,6 +12,7 @@ enum Severity: Int, Comparable {
     var color: NSColor {
         switch self {
         case .fine: return .systemGreen
+        case .unknown: return .systemGray
         case .fixable: return .systemYellow
         case .needsYou: return .systemRed
         }
@@ -21,6 +23,7 @@ enum Severity: Int, Comparable {
     var textColor: NSColor {
         switch self {
         case .fine: return .systemGreen
+        case .unknown: return .secondaryLabelColor
         case .needsYou: return .systemRed
         case .fixable:
             return NSColor(name: nil) { appearance in
@@ -30,10 +33,12 @@ enum Severity: Int, Comparable {
         }
     }
 
+    /// How one row stands, as it is read aloud.
     var word: String {
         switch self {
-        case .fine: return "all fine"
-        case .fixable: return "one click to fix"
+        case .fine: return "fine"
+        case .unknown: return "not known"
+        case .fixable: return "a button fixes it"
         case .needsYou: return "needs you"
         }
     }
@@ -75,7 +80,26 @@ enum Link: String, CaseIterable {
 enum RepairKind: String, CaseIterable {
     case powerOnRadio, reconnectPad, restartBluetooth, restartSteam, applyPin, clearPadBlock
     case relaunchGame, relaunchFactorio, relaunchUndertale, enableFactorioPad
-    case openBluetoothPrivacy, openAccessibility, installSteam, installGame, installFactorio, installUndertale
+    case openBluetooth, openBluetoothPrivacy, openAccessibility, installSteam, installGame, installFactorio, installUndertale
+
+    /// The same as a next step, for the line under the app's name.
+    var step: String {
+        switch self {
+        case .powerOnRadio: return "turn Bluetooth on"
+        case .reconnectPad: return "reconnect the pad"
+        case .restartBluetooth: return "restart Bluetooth"
+        case .restartSteam: return "restart Steam"
+        case .applyPin: return "fix Steam's settings"
+        case .clearPadBlock: return "clear the old block"
+        case .relaunchGame, .relaunchFactorio, .relaunchUndertale: return "relaunch \(Game.forRelaunch(self)?.title ?? "the game")"
+        case .enableFactorioPad: return "set up Factorio"
+        case .openBluetooth: return "pair a pad"
+        case .openBluetoothPrivacy: return "allow Bluetooth"
+        case .openAccessibility: return "allow key presses"
+        case .installSteam: return "get Steam"
+        case .installGame, .installFactorio, .installUndertale: return "install \(Game.forInstall(self)?.title ?? "the game")"
+        }
+    }
 
     var title: String {
         switch self {
@@ -89,6 +113,7 @@ enum RepairKind: String, CaseIterable {
         case .relaunchFactorio: return "Relaunch Factorio"
         case .relaunchUndertale: return "Relaunch Undertale"
         case .enableFactorioPad: return "Set up Factorio for the pad"
+        case .openBluetooth: return "Open Bluetooth settings"
         case .openBluetoothPrivacy: return "Open Bluetooth privacy settings"
         case .openAccessibility: return "Allow Xenon Doctor to press keys"
         case .installSteam: return "Get Steam"
@@ -110,7 +135,7 @@ enum RepairKind: String, CaseIterable {
     /// True for the buttons that open a window elsewhere and leave the person to finish.
     var goesThere: Bool {
         switch self {
-        case .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return true
+        case .openBluetooth, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return true
         default: return false
         }
     }
@@ -145,9 +170,13 @@ struct LinkState: Equatable {
     /// beside the first one, never run by it.
     struct Second: Equatable { let repair: RepairKind, note: String }
     let second: Second?
+    /// The next step in a few words, where the button is not it.
+    let step: String?
+    /// Nobody knows: it was fine when last read, and the read since then got no answer.
+    let unread: Bool
 
     init(_ link: Link, ok: Bool, detail: String, repair: RepairKind? = nil, hint: String? = nil, brief: String? = nil, idle: Bool = false, inPlay: Bool = false, pads: [PadOn] = [],
-         second: Second? = nil) {
+         second: Second? = nil, step: String? = nil, unread: Bool = false) {
         self.link = link
         self.ok = ok
         self.detail = detail
@@ -158,11 +187,19 @@ struct LinkState: Equatable {
         self.inPlay = inPlay
         self.pads = pads
         self.second = second
+        self.step = step
+        self.unread = unread
     }
 
     var severity: Severity {
         if ok { return .fine }
-        return repair != nil ? .fixable : .needsYou
+        if unread { return .unknown }
+        return repair.map { !$0.goesThere } == true ? .fixable : .needsYou
+    }
+
+    /// What to do about it next.
+    var next: String {
+        step ?? (unread ? "waiting for \(link == .pad ? "the pad" : link.title)" : repair?.step ?? "needs you")
     }
 
     var dotColor: NSColor {
@@ -173,7 +210,7 @@ struct LinkState: Equatable {
     var shortHint: String {
         switch link {
         case .radio: return "Bluetooth"
-        case .pad: return detail.hasPrefix("no ") ? "pair pad" : "pad off"
+        case .pad: return repair == .openBluetooth ? "pair pad" : pads.isEmpty ? "pad off" : "pad"
         case .steam: return "Steam"
         case .game: return "Stardew"
         case .factorio: return "Factorio"
@@ -199,10 +236,15 @@ struct ChainSnapshot {
     var worst: LinkState? { links.max { $0.severity < $1.severity }.flatMap { $0.ok ? nil : $0 } }
     var severity: Severity { links.map { $0.severity }.max() ?? .fine }
 
+    /// The line under the app's name: the next step, or that there is none.
+    var headline: String { worst?.next ?? "all fine" }
+    /// The same where a line starts with a capital.
+    var title: String { headline.prefix(1).uppercased() + headline.dropFirst() }
+
     /// Every link fine and a game up: the one moment the app has nothing left to say.
-    var playing: Bool {
-        allOK && links.contains { $0.link.isGame && $0.detail.hasPrefix("running") }
-    }
+    var playing: Bool { allOK && game != nil }
+    /// The game that is up.
+    var game: Link? { links.first { $0.link.isGame && $0.detail.hasPrefix("running") }?.link }
     static let playingLine = "Choppa da Wood (enjoy the game)"
 
     /// What the menu bar shows: every row that is not a game, plus the one game in play.
@@ -253,7 +295,7 @@ struct Chain {
     /// returns (seen: the Bluetooth power-state query, four threads deep) must not stall
     /// the rows or spawn a new stuck thread every five seconds.
     private static var inFlight = Set<Link>()
-    private static var lastGood = [Link: LinkState]()
+    private static var lastRead = [Link: (state: LinkState, at: Date)]()
     /// Probes that ran out of time and have not come back, so each is logged once.
     private static var silent = Set<Link>()
     private static let lock = NSLock()
@@ -288,7 +330,7 @@ struct Chain {
                 let s = p.read()
                 Chain.lock.lock()
                 fresh[s.link] = s
-                Chain.lastGood[s.link] = s
+                Chain.lastRead[s.link] = (s, Date())
                 Chain.inFlight.remove(s.link)
                 Chain.lock.unlock()
                 onRow?(s)
@@ -302,7 +344,7 @@ struct Chain {
         for link in Chain.silent.subtracting(out) { Trace.faults.notice("\(link.rawValue, privacy: .public) answers again") }
         Chain.silent = out
         let links = Link.allCases.map { link in
-            fresh[link] ?? Chain.lastGood[link].map { Chain.stale($0) } ?? Chain.notAnswering(link)
+            fresh[link] ?? Chain.lastRead[link].map { Chain.stale($0.state, readAt: $0.at) } ?? Chain.notAnswering(link)
         }
         Chain.lock.unlock()
         return ChainSnapshot(links: links, takenAt: Date())
@@ -314,22 +356,24 @@ struct Chain {
         case .radio:
             return LinkState(.radio, ok: false, detail: "not answering",
                              hint: "macOS's Bluetooth service is not replying. Turn Bluetooth off and on from the menu bar; if that does not help, restart the Mac.",
-                             brief: "Turn Bluetooth off and on from the menu bar")
+                             brief: "Turn Bluetooth off and on from the menu bar", step: "turn Bluetooth off and on")
         case .pad:
             return LinkState(.pad, ok: false, detail: "not answering",
                              hint: "The Bluetooth device list is not replying. Turn Bluetooth off and on from the menu bar.",
-                             brief: "Turn Bluetooth off and on from the menu bar")
+                             brief: "Turn Bluetooth off and on from the menu bar", step: "turn Bluetooth off and on")
         default:
-            return LinkState(link, ok: false, detail: "not answering", hint: "The check is taking too long; it retries on its own.", brief: "Retrying")
+            return LinkState(link, ok: false, detail: "not answering", hint: "The check is taking too long; it retries on its own.", brief: "Retrying", unread: true)
         }
     }
 
-    /// A previous answer carried forward while the current read is still running. A pad
-    /// may have gone since: its old charge is dropped, and which pads are on is asked again,
-    /// because that answer never waits for Bluetooth.
-    static func stale(_ s: LinkState) -> LinkState {
-        LinkState(s.link, ok: s.ok, detail: Charge.without(s.detail) + " (last reading)", repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: s.inPlay,
-                  pads: s.link == .pad ? PadProbe.on(PadBattery.shared.attachedPads()) : [])
+    /// A previous answer carried forward while the current read gets none. What was fine
+    /// then may not be now, so it is not called fine. A pad may have gone since: its old
+    /// charge is dropped, and which pads are on is asked again, because that answer never
+    /// waits for Bluetooth.
+    static func stale(_ s: LinkState, readAt: Date = Date()) -> LinkState {
+        LinkState(s.link, ok: false, detail: Charge.without(s.detail) + " (last read \(readAt.formatted(date: .omitted, time: .shortened)))",
+                  repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: s.inPlay,
+                  pads: s.link == .pad ? PadProbe.on(PadBattery.shared.attachedPads()) : [], second: s.second, step: s.step, unread: s.ok || s.unread)
     }
 
     /// Screenshot fixtures: one row the app can fix, and one only a person can.
@@ -337,7 +381,7 @@ struct Chain {
         LinkState(.radio, ok: true, detail: "on"),
         LinkState(.pad, ok: false, detail: "SQUARE paired, not connected", repair: .reconnectPad,
                   hint: "Press PS once. If it blinks, connects, then drops: Hold Share and PS together until the light bar blinks fast, then let go.",
-                  brief: "Press PS. Blinks then drops? Hold Share + PS until it blinks fast"),
+                  brief: "Press PS. Blinks then drops? Hold Share + PS until it blinks fast", step: "press PS on SQUARE"),
         LinkState(.steam, ok: true, detail: "not running (starts with the game)", idle: true),
         LinkState(.game, ok: true, detail: "not running", idle: true),
         LinkState(.factorio, ok: true, detail: "not running", idle: true),
@@ -348,16 +392,12 @@ struct Chain {
     static let demoHeldBack = ChainSnapshot(links: demoFixable.links.map { s in
         guard s.link == .pad else { return s }
         return LinkState(.pad, ok: false, detail: s.detail, repair: s.repair, hint: s.hint, brief: s.brief,
-                         second: .init(repair: .restartBluetooth, note: OtherDevices.cost(["Magic Mouse", "Magic Keyboard", "AirPods Pro"])))
+                         second: .init(repair: .restartBluetooth, note: OtherDevices.cost(["Magic Mouse", "Magic Keyboard", "AirPods Pro"])), step: s.step)
     }, takenAt: Date())
 
     static let demoNeedsYou = ChainSnapshot(links: [
-        LinkState(.radio, ok: false, detail: "not answering",
-                  hint: "macOS's Bluetooth service is not replying. Turn Bluetooth off and on from the menu bar; if that does not help, restart the Mac.",
-                  brief: "Turn Bluetooth off and on from the menu bar"),
-        LinkState(.pad, ok: false, detail: "no pad paired",
-                  hint: "Pair a pad in System Settings, Bluetooth: hold Share and PS until the light bar blinks fast.",
-                  brief: "Pair a pad in Bluetooth settings"),
+        notAnswering(.radio),
+        PadProbe.nonePaired(listed: true),
         LinkState(.steam, ok: true, detail: "running, Steam Input off for the games"),
         LinkState(.game, ok: true, detail: "not running", idle: true),
         LinkState(.factorio, ok: true, detail: "not running", idle: true),
@@ -372,7 +412,7 @@ struct Chain {
         LinkState(.game, ok: true, detail: "not running", idle: true),
         LinkState(.factorio, ok: false, detail: "set to keyboard and mouse input", repair: .enableFactorioPad,
                   hint: "Factorio only listens to a pad when its input method is set to game controller. One click sets it, and binds copy, paste, search and undo to the pad.",
-                  brief: "Input method is keyboard; one click sets it"),
+                  brief: "Input method is keyboard; the button sets it"),
         LinkState(.undertale, ok: false, detail: "pad cannot press its keys yet", repair: .openAccessibility,
                   hint: "Undertale cannot read a pad on a Mac, so Xenon Doctor presses keys for it. Turn on Xenon Doctor in the Accessibility list, then come back.",
                   brief: "Switch Xenon Doctor on in the Accessibility list"),

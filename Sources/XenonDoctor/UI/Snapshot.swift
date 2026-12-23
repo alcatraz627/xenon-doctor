@@ -29,7 +29,7 @@ enum Snapshot {
             State(name: "checking", snap: Chain.demoFixable, checking: true),
             State(name: "working", snap: Chain.demoFixable, busy: .reconnectPad),
             State(name: "lowbattery", snap: Chain.demoLow),
-            State(name: "lastreading", snap: ChainSnapshot(links: Chain.demoLow.links.map { $0.link == .pad ? Chain.stale($0) : $0 }, takenAt: Date())),
+            State(name: "lastreading", snap: ChainSnapshot(links: Chain.demoPlaying.links.map { [.pad, .steam].contains($0.link) ? Chain.stale($0) : $0 }, takenAt: Date())),
         ]
         var written = 0
         var failed: [String] = []

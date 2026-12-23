@@ -48,9 +48,11 @@ struct PadProbe: Probe {
         // lag in the games. Versions up to 0.3.2 scanned every five seconds.
     }
 
-    /// Paired known pads from the Bluetooth stack. Only called when no pad is attached.
-    func pairedKnownPads() -> [Seen] {
-        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [] }
+    /// Paired known pads from the Bluetooth stack. Only called when no pad is attached. Nil
+    /// when macOS gives no list at all, which it does both when nothing is paired and when
+    /// its Bluetooth service has not come up.
+    func pairedKnownPads() -> [Seen]? {
+        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
         var out: [Seen] = []
         for d in devices {
             guard let addr = d.addressString, let pad = Pads.pad(forMAC: addr) else { continue }
@@ -119,7 +121,7 @@ struct PadProbe: Probe {
             let kind = other.productCategory.isEmpty ? "another kind of controller" : "a \(other.productCategory)"
             return LinkState(.pad, ok: false, detail: "\(marks) connected in the wrong mode, seen as \(kind)",
                              hint: "Turn the pad off (hold PS for ten seconds), then hold Share and PS together until the light bar blinks fast. That puts it back in PS4 mode.",
-                             brief: "Wrong mode: turn off, then Share + PS", pads: on)
+                             brief: "Wrong mode: turn off, then Share + PS", pads: on, step: "put the pad in PS4 mode")
         }
         if dualShocks.isEmpty {
             // The pad's reports reach this app, so Stardew and Undertale are fine; only
@@ -155,20 +157,27 @@ struct PadProbe: Probe {
         // before the person has allowed Bluetooth; the call would block behind the prompt.
         if RadioProbe.permissionUndecided {
             PadProbe.remember([])
-            return LinkState(.pad, ok: false, detail: "waiting for you to allow Bluetooth", brief: "Click Allow in the Bluetooth dialog")
+            return LinkState(.pad, ok: false, detail: "waiting for you to allow Bluetooth", brief: "Click Allow in the Bluetooth dialog", step: "allow Bluetooth")
         }
-        let paired = pairedKnownPads()
+        let list = pairedKnownPads(), paired = list ?? []
         PadProbe.remember(paired)
-        if paired.isEmpty {
-            return LinkState(.pad, ok: false, detail: "no Stratos Xenon paired to this Mac",
-                             hint: "Pair it once: " + PadProbe.pairingHint,
-                             brief: "Pair it: " + PadProbe.pairingBrief)
-        }
+        if paired.isEmpty { return PadProbe.nonePaired(listed: list != nil) }
         let marks = paired.map { $0.pad.mark }.joined(separator: " and ")
         return LinkState(.pad, ok: false, detail: "\(marks) paired, not connected",
                          repair: .reconnectPad,
                          hint: "Press PS once. If it blinks, connects, then drops: " + PadProbe.pairingHint,
                          brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief,
-                         second: ReconnectPad.heldBack ? .init(repair: .restartBluetooth, note: OtherDevices.cost(OtherDevices.connected())) : nil)
+                         second: ReconnectPad.heldBack ? .init(repair: .restartBluetooth, note: OtherDevices.cost(OtherDevices.connected())) : nil,
+                         step: "press PS on \(paired.count == 1 ? marks : "a pad")")
+    }
+
+    /// The row when no pad of the list is paired. Without a list from macOS that is not
+    /// certain, and the row says so before it asks anyone to pair.
+    static func nonePaired(listed: Bool) -> LinkState {
+        listed ? LinkState(.pad, ok: false, detail: "no Stratos Xenon paired to this Mac", repair: .openBluetooth,
+                           hint: "Pair it once: " + pairingHint, brief: "Pair it: " + pairingBrief)
+            : LinkState(.pad, ok: false, detail: "Bluetooth lists no paired devices", repair: .openBluetooth,
+                        hint: "If the pad was paired before, turn Bluetooth off and on. If not, pair it once: " + pairingHint,
+                        brief: "Paired before? Turn Bluetooth off and on", step: "check Bluetooth settings")
     }
 }

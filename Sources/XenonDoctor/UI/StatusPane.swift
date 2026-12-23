@@ -51,6 +51,9 @@ final class StatusModel: ObservableObject {
     var onRepair: (RepairKind) -> Void = { _ in }
     var onCheckNow: () -> Void = {}
 
+    /// Everything the games share is fine, so a press reaches the game in play.
+    var through: Bool { Link.shared.allSatisfy { shown.rows[$0]?.ok == true } }
+
     /// Whether `link` is on the way from the radio to what the pointer is over.
     func lit(_ link: Link) -> Bool {
         guard let over else { return false }
@@ -120,7 +123,7 @@ private struct Wash: ViewModifier {
     let lit: Bool
 
     func body(content: Content) -> some View {
-        let wrong = state.map { !$0.ok } ?? false
+        let wrong = state.map { $0.severity > .unknown } ?? false
         let tint = wrong ? Color(nsColor: state!.severity.color) : .primary
         content
             .padding(.horizontal, 12).padding(.vertical, wrong ? 11 : 7)
@@ -176,11 +179,11 @@ private struct NodeRow: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(state.map { $0.ok ? "fine" : $0.severity.word } ?? "checking")
+                .accessibilityValue(state?.severity.word ?? "checking")
                 Spacer(minLength: 0)
                 if link == .pad, let state {
                     if let c = Charge(detail: state.detail) { BatteryView(charge: c, height: prefs.size(22)) }
-                    PadPicture(on: state.ok).frame(width: prefs.size(66), height: prefs.size(40)).padding(.vertical, -4)
+                    PadPicture(on: !state.pads.isEmpty).frame(width: prefs.size(66), height: prefs.size(40)).padding(.vertical, -4)
                 }
             }
             if let state, state.repair != nil || state.hint != nil { Trouble(model: model, state: state, named: false) }
@@ -278,10 +281,13 @@ struct Disc: View {
     let link: Link
     let size: CGFloat
     let lit: Bool
+    /// Off for a game no press reaches, running or not: what is fine about it is grey, so
+    /// that green on a game always means it can be played.
+    var live = true
     @State private var ring = 1.0
 
     var body: some View {
-        let tint = state.map { Color(nsColor: $0.severity.color) } ?? .gray
+        let tint = state.map { !live && $0.ok ? .gray : Color(nsColor: $0.severity.color) } ?? .gray
         let quiet = state == nil || state?.idle == true
         ZStack {
             Circle().strokeBorder(tint, lineWidth: 2).scaleEffect(1 + ring * 0.7).opacity((1 - ring) * 0.9)
@@ -300,7 +306,7 @@ struct Disc: View {
             withAnimation(.easeOut(duration: 0.5)) { ring = 1 }
         }
         // The colour is the state; the tooltip says it in words.
-        .help(state.map { $0.ok ? ($0.idle ? "Fine, nothing running" : "Fine") : ($0.severity == .fixable ? "One click fixes this" : "Needs you") } ?? "Checking")
+        .help(state.map { $0.ok ? ($0.idle ? "Nothing running" : "Fine") : $0.next.prefix(1).uppercased() + $0.next.dropFirst() } ?? "Checking")
         .accessibilityHidden(true)
     }
 }
@@ -315,6 +321,7 @@ struct Cable: View {
         static func below(_ i: Int, _ chain: [LinkState?]) -> Flow {
             guard chain.indices.contains(i), chain[...i].allSatisfy({ $0 != nil }) else { return .unknown }
             guard chain[...i].allSatisfy({ $0?.ok == true }) else { return .dead }
+            if i + 1 < chain.count, chain[i + 1]?.unread == true { return .unknown }
             if i + 1 < chain.count, let next = chain[i + 1], !next.ok { return .broken(Color(nsColor: next.severity.color)) }
             return .live
         }
@@ -358,7 +365,7 @@ private struct Fork: View {
             let step = (g.size.width + 10) / 3
             let mid = { (i: Int) in step * (CGFloat(i) + 0.5) - 5 }
             let style = StrokeStyle(lineWidth: Cable.width, lineCap: .round, lineJoin: .round)
-            let through = Link.shared.allSatisfy { model.shown.rows[$0]?.ok == true }
+            let through = model.through
             ZStack {
                 Path { p in for i in 0..<3 { p.addPath(branch(to: mid(i), g.size.height)) } }
                     .stroke(Color(nsColor: .quaternaryLabelColor), style: style)
@@ -395,10 +402,11 @@ private struct GameTile: View {
 
     var body: some View {
         let state = model.shown.rows[link], over = model.over == link
-        let up = state?.ok == true && state?.inPlay == true
-        let tint: Color = up ? .green : state.map { $0.ok ? .primary : Color(nsColor: $0.severity.color) } ?? .primary
+        let up = state?.ok == true && state?.inPlay == true && model.through
+        let wrong = state.map { $0.severity > .unknown } ?? false
+        let tint: Color = up ? .green : wrong ? Color(nsColor: state!.severity.color) : .primary
         VStack(spacing: 5) {
-            Disc(state: state, link: link, size: prefs.size(40), lit: over)
+            Disc(state: state, link: link, size: prefs.size(40), lit: over, live: up)
             Text(link.title).font(.system(size: prefs.size(13), weight: .semibold))
             if let state {
                 Text(state.detail).font(.system(size: prefs.size(11.5))).foregroundStyle(state.ok ? .secondary : .primary)
@@ -413,8 +421,8 @@ private struct GameTile: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 8).padding(.vertical, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity((up || state?.ok == false ? 0.12 : 0.05) + (over ? 0.05 : 0))))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity((up || state?.ok == false ? 0.45 : 0.08) + (over ? 0.15 : 0))))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity((up || wrong ? 0.12 : 0.05) + (over ? 0.05 : 0))))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity((up || wrong ? 0.45 : 0.08) + (over ? 0.15 : 0))))
         .animation(Motion.fast, value: over)
         .onHover { model.over = $0 ? link : model.over == link ? nil : model.over }
         .accessibilityElement(children: .combine)

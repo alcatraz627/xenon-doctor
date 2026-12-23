@@ -47,7 +47,7 @@ struct GameProbe: Probe {
     func read() -> LinkState {
         let s = reading()
         let up = GameProbe.runningGame(game) != nil || GameProbe.steamThinksRunning(game)
-        return LinkState(s.link, ok: s.ok, detail: s.detail, repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: up)
+        return LinkState(s.link, ok: s.ok, detail: s.detail, repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: up, step: s.step)
     }
 
     private func reading() -> LinkState {
@@ -126,12 +126,12 @@ struct GameProbe: Probe {
             if !FactorioConfig.controllerEnabled() {
                 return LinkState(link, ok: false, detail: "set to keyboard and mouse input", repair: .enableFactorioPad,
                                  hint: "Factorio only listens to a pad when its input method is set to game controller. One click sets it, and binds copy, paste, search and undo to the pad.",
-                                 brief: "Input method is keyboard; one click sets it")
+                                 brief: "Input method is keyboard; the button sets it")
             }
             if !FactorioConfig.missing().isEmpty {
                 return LinkState(link, ok: false, detail: "paddle actions not bound", repair: .enableFactorioPad,
                                  hint: "Factorio puts those on Steam Deck paddles this pad does not have. One click binds them to L2 and R2 chords.",
-                                 brief: "Paddle actions unbound; one click binds them")
+                                 brief: "Paddle actions unbound; the button binds them")
             }
         case .keyMapper:
             if !KeyMapper.trusted { return keyMapperNotAllowed(running: false) }

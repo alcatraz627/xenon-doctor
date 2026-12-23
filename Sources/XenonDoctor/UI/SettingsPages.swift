@@ -33,7 +33,7 @@ enum Xenon {
     static func onlyCopy(in folder: URL) -> Bool { SingleInstance.claim(in: folder, id: id) }
 
     static let facts = SettingsKit.Facts(
-        name: "Xenon Doctor", line: "Two pads, four games, one click to fix",
+        name: "Xenon Doctor", line: "Keeps your pads working in three games",
         version: Updater.currentVersion, repo: URL(string: "https://github.com/\(Updater.repo)")!,
         places: [.init("App", "app", Bundle.main.bundlePath),
                  .init("Pads", "gamecontroller", Pads.userFile.path),
@@ -48,21 +48,33 @@ struct WindowBar: View {
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
+        SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: tabs, settings: DoctorWindow.settings, place: $place.id,
                            look: prefs.kitLook, size: $prefs.textSize, search: DoctorWindow.search, icon: { LivePads(model: model) },
-                           back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true) })
+                           back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true, words: words) })
             .environment(\.settingsKitScale, prefs.textSize.text())
     }
 
     /// The state's own colour, as the menu bar icon has it.
     private var tone: Color { model.snapshot.map { Color(nsColor: $0.severity.color) } ?? .secondary }
 
-    /// The worst thing, in a word or two.
+    /// Status wears the same colour, so a chosen tab is never green over a broken chain.
+    private var tabs: [SettingsKit.Page] {
+        DoctorWindow.pages.map { $0.id == "status" ? .init($0.id, $0.title, $0.symbol, tone) : $0 }
+    }
+
+    /// The next step, or the game being played.
     private var state: String {
         guard let s = model.snapshot else { return "Checking" }
-        if s.playing { return ChainSnapshot.playingLine }
-        let word = s.severity.word
-        return word.prefix(1).uppercased() + word.dropFirst()
+        return s.playing ? "Playing \(s.game?.title ?? "")" : s.title
+    }
+
+    /// How far across the banner its icon and words reach, for the shapes to fade behind them.
+    private var words: CGFloat {
+        let k = prefs.textSize.text()
+        func wide(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+            (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size * k, weight: weight)]).width
+        }
+        return 65 * k + max(wide(Xenon.facts.name, 15, .semibold), wide(state, 11.5, .regular) + 12 * k)
     }
 }
 

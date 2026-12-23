@@ -41,7 +41,7 @@ struct LinkIcon: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(state.iconColor)
             .frame(width: size + 7)
-            .accessibilityLabel("\(state.link.title), \(state.ok ? "fine" : state.severity.word)")
+            .accessibilityLabel("\(state.link.title), \(state.severity.word)")
     }
 }
 
@@ -86,7 +86,7 @@ struct PanelView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Xenon Doctor").font(.system(size: prefs.size(14), weight: .bold))
                 if let snap {
-                    Text(snap.severity.word)
+                    Text(snap.headline)
                         .font(.system(size: prefs.size(12), weight: .semibold))
                         .foregroundStyle(snap.severity.swiftColor)
                 } else {
@@ -137,10 +137,10 @@ struct PanelView: View {
     /// A link on its cable. `chain` is the rows shown, and this one is at `i`; one that has
     /// not answered yet keeps its place with a grey bar.
     private func row(_ link: Link, _ i: Int, _ chain: [LinkState?]) -> some View {
-        let lit = over == link, s = chain[i]
+        let lit = over == link, s = chain[i], reached = chain[..<i].allSatisfy { $0?.ok == true }
         return HStack(alignment: .top, spacing: 9) {
             VStack(spacing: 0) {
-                Disc(state: s, link: link, size: disc, lit: lit)
+                Disc(state: s, link: link, size: disc, lit: lit, live: !link.isGame || reached)
                 if i + 1 < chain.count {
                     Cable(flow: .below(i, chain), lit: over.flatMap { o in chain.firstIndex { $0?.link == o } }.map { $0 > i } ?? false,
                           runs: snap?.playing == true ? Double(i) * Runner.pass : nil)
@@ -177,7 +177,7 @@ struct PanelView: View {
             }
             .hoverHint(s.detail, $hint)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(s.ok ? "fine" : s.severity.word)
+            .accessibilityValue(s.severity.word)
             RepairButtons(state: s, busy: model.busy, size: 12, lit: over == s.link, hint: $hint, press: model.onRepair)
             if let h = s.menuHint {
                 Text(h).font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
@@ -266,17 +266,21 @@ struct HoverCard: View {
     var body: some View {
         let snap = model.snapshot?.menuBar
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Image(systemName: "gamecontroller.fill")
+            HStack(spacing: 8) {
+                Image(systemName: "gamecontroller.fill").font(.system(size: prefs.size(16)))
                     .foregroundStyle(snap.map { Color(nsColor: $0.severity.color) } ?? .secondary)
-                Text("Xenon Doctor").font(.system(size: prefs.size(12), weight: .bold))
-                if let snap {
-                    Text(snap.severity.word)
-                        .font(.system(size: prefs.size(12), weight: .semibold))
-                        .foregroundStyle(snap.severity.swiftColor)
-                } else {
-                    ProgressView().controlSize(.mini)
-                    Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Xenon Doctor").font(.system(size: prefs.size(12), weight: .bold))
+                    if let snap {
+                        Text(snap.headline)
+                            .font(.system(size: prefs.size(12), weight: .semibold))
+                            .foregroundStyle(snap.severity.swiftColor)
+                    } else {
+                        HStack(spacing: 5) {
+                            ProgressView().controlSize(.mini)
+                            Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
                 if let c = snap?.state(.pad).flatMap({ Charge(detail: $0.detail) }) { BatteryView(charge: c, height: prefs.size(12)) }
