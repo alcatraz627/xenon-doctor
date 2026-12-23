@@ -3,7 +3,7 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
-## Unreleased
+## 0.9.0 (2026-12-24)
 
 ### Added
 - Add and remove a controller in Settings, General. One the Mac has paired is offered by name;
