@@ -14,8 +14,8 @@ final class StatusItemController: NSObject {
     private lazy var doctor = DoctorWindow(model: model)
     let updater = Updater()
 
-    private let panel = AnchoredPanel(interactive: true)
-    private let hover = AnchoredPanel(interactive: false)
+    private let panel = HangingPanel(interactive: true)
+    private let hover = HangingPanel(interactive: false)
     private lazy var outside = OutsideClick(icon: item) { [weak self] in
         self?.closePanel()
     }
@@ -188,7 +188,7 @@ final class StatusItemController: NSObject {
         let host = NSHostingView(rootView: HoverCard(model: model))
         host.frame.size = host.fittingSize
         hover.contentView = host
-        hover.anchor(below: button)
+        hover.hang(below: button)
         hover.alphaValue = 0
         hover.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; hover.animator().alphaValue = 1 }
@@ -215,7 +215,7 @@ final class StatusItemController: NSObject {
             .background(SettingsKit.FirstFocus().frame(width: 0, height: 0).accessibilityHidden(true)))
         host.sizingOptions = [.preferredContentSize]
         panel.contentViewController = host
-        panel.anchor(below: button)
+        panel.hang(below: button)
         panel.makeKeyAndOrderFront(nil)
         button.highlight(true)
         outside.start()

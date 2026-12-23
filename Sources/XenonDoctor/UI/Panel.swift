@@ -23,60 +23,6 @@ final class XenonModel: ObservableObject {
     var onInstallUpdate: () -> Void = {}
 }
 
-/// A borderless panel that hangs from the menu bar, the way audio-doctor and NTFSUtil
-/// do it, instead of a menu or a popover with an arrow.
-///
-/// It can take key, so its buttons and shortcuts work, without activating the app. Its
-/// top edge stays put once placed, so a growing or shrinking panel extends downward.
-final class AnchoredPanel: NSPanel {
-    var onCancel: (() -> Void)?
-    /// A Cmd-key press while the panel is key. Returns true when it was handled.
-    var onCommandKey: ((String) -> Bool)?
-    var keepsTopEdge = false
-    private let interactive: Bool
-
-    init(interactive: Bool) {
-        self.interactive = interactive
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        level = .statusBar
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        isReleasedWhenClosed = false
-        hidesOnDeactivate = false
-        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
-        ignoresMouseEvents = !interactive
-    }
-
-    override var canBecomeKey: Bool { interactive }
-    override var canBecomeMain: Bool { false }
-    override func cancelOperation(_ sender: Any?) { onCancel?() }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command, let k = event.charactersIgnoringModifiers?.lowercased(), onCommandKey?(k) == true { return true }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        var r = frameRect
-        if keepsTopEdge, frame.height > 0, r.height != frame.height { r.origin.y = frame.maxY - r.height }
-        super.setFrame(r, display: flag)
-    }
-
-    /// Place the panel just below `button`, centred on it but kept on screen.
-    func anchor(below button: NSStatusBarButton) {
-        guard let bw = button.window, let screen = bw.screen ?? NSScreen.main else { return }
-        let b = bw.convertToScreen(button.convert(button.bounds, to: nil))
-        let size = contentView?.fittingSize ?? frame.size
-        let vis = screen.visibleFrame
-        let x = min(max(b.midX - size.width / 2, vis.minX + 6), vis.maxX - size.width - 6)
-        keepsTopEdge = false
-        setFrame(NSRect(x: x, y: b.minY - size.height - 5, width: size.width, height: size.height), display: true)
-        keepsTopEdge = true
-    }
-}
-
 extension Severity {
     var swiftColor: Color { Color(nsColor: textColor) }
 }
@@ -126,8 +72,7 @@ struct PanelView: View {
             hintLine
         }
         .frame(width: 340)
-        .background(VisualEffect(material: .popover, cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+        .hangingSurface()
     }
 
     private var snap: ChainSnapshot? { model.snapshot?.menuBar }
