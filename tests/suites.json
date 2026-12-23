@@ -51,6 +51,69 @@
    "find": "if reservedKeys.contains(k) {",
    "replace": "if reservedKeys.contains(k + k) {",
    "suite": "checks"
+  },
+  {
+   "name": "a copy from the build folder is the same app",
+   "file": "Sources/XenonDoctor/UI/SettingsPages.swift",
+   "find": "claim(in: folder, id: id)",
+   "replace": "claim(in: folder)",
+   "suite": "checks"
+  },
+  {
+   "name": "each pad shows its own charge",
+   "file": "Sources/XenonDoctor/Probes/PadProbe.swift",
+   "find": "charge: Charge(percent: r.percent, charging: r.charging))",
+   "replace": "charge: pads.count == 1 ? Charge(percent: r.percent, charging: r.charging) : nil)",
+   "suite": "checks"
+  },
+  {
+   "name": "a pad macOS has not recognised yet is still on",
+   "file": "Sources/XenonDoctor/Probes/PadProbe.swift",
+   "find": "Reconnect fixes\", pads: on)",
+   "replace": "Reconnect fixes\")",
+   "suite": "checks"
+  },
+  {
+   "name": "an old reading shows no charge",
+   "file": "Sources/XenonDoctor/Model/Chain.swift",
+   "find": "Charge.without(s.detail) + \" (last",
+   "replace": "s.detail + \" (last",
+   "suite": "checks"
+  },
+  {
+   "name": "a pad that has gone is off at once",
+   "file": "Sources/XenonDoctor/Model/Chain.swift",
+   "find": "PadProbe.on(PadBattery.shared.attachedPads())",
+   "replace": "s.pads",
+   "suite": "checks"
+  },
+  {
+   "name": "a change behind a link is seen",
+   "file": "Sources/XenonDoctor/Model/FileAnswer.swift",
+   "find": "url.resolvingSymlinksInPath().path",
+   "replace": "url.path",
+   "suite": "checks"
+  },
+  {
+   "name": "a run that only looks repairs nothing",
+   "file": "Sources/XenonDoctor/Probes/GameProbe.swift",
+   "find": "guard mayHeal else",
+   "replace": "guard true else",
+   "suite": "checks"
+  },
+  {
+   "name": "no picture shows a real address",
+   "file": "Sources/XenonDoctor/Model/Pads.swift",
+   "find": "(.madeUp, \"made up\")",
+   "replace": "(.builtIn, \"made up\")",
+   "suite": "checks"
+  },
+  {
+   "name": "nothing open, few reads",
+   "file": "Sources/XenonDoctor/UI/StatusItemController.swift",
+   "find": "looking ? lookingInterval : idleInterval",
+   "replace": "lookingInterval",
+   "suite": "checks"
   }
  ]
 }
