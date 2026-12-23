@@ -80,7 +80,7 @@ enum Link: String, CaseIterable {
 enum RepairKind: String, CaseIterable {
     case powerOnRadio, reconnectPad, restartBluetooth, restartSteam, applyPin, clearPadBlock
     case relaunchGame, relaunchFactorio, relaunchUndertale, enableFactorioPad
-    case openBluetooth, openBluetoothPrivacy, openAccessibility, installSteam, installGame, installFactorio, installUndertale
+    case openBluetooth, addPad, openBluetoothPrivacy, openAccessibility, installSteam, installGame, installFactorio, installUndertale
 
     /// The same as a next step, for the line under the app's name.
     var step: String {
@@ -94,6 +94,7 @@ enum RepairKind: String, CaseIterable {
         case .relaunchGame, .relaunchFactorio, .relaunchUndertale: return "relaunch \(Game.forRelaunch(self)?.title ?? "the game")"
         case .enableFactorioPad: return "set up Factorio"
         case .openBluetooth: return "pair a pad"
+        case .addPad: return "name the new pad"
         case .openBluetoothPrivacy: return "allow Bluetooth"
         case .openAccessibility: return "allow key presses"
         case .installSteam: return "get Steam"
@@ -114,6 +115,7 @@ enum RepairKind: String, CaseIterable {
         case .relaunchUndertale: return "Relaunch Undertale"
         case .enableFactorioPad: return "Set up Factorio for the pad"
         case .openBluetooth: return "Open Bluetooth settings"
+        case .addPad: return "Name it in Settings"
         case .openBluetoothPrivacy: return "Open Bluetooth privacy settings"
         case .openAccessibility: return "Allow Xenon Doctor to press keys"
         case .installSteam: return "Get Steam"
@@ -135,7 +137,7 @@ enum RepairKind: String, CaseIterable {
     /// True for the buttons that open a window elsewhere and leave the person to finish.
     var goesThere: Bool {
         switch self {
-        case .openBluetooth, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return true
+        case .openBluetooth, .addPad, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return true
         default: return false
         }
     }
@@ -307,6 +309,7 @@ struct Chain {
     /// can fill in row by row instead of waiting for the slowest one.
     func snapshot(fresh: Bool = false, onRow: ((LinkState) -> Void)? = nil) -> ChainSnapshot {
         if ProcessInfo.processInfo.environment["XENON_DEMO"] == "playing" { return Chain.demoPlaying }
+        Pads.follow()
         if fresh {
             let deadline = Date().addingTimeInterval(Chain.probeTimeout)
             while Date() < deadline {

@@ -13,6 +13,11 @@ struct KnownPad: Codable, Equatable {
     static func bare(_ s: String) -> String {
         s.lowercased().filter { $0.isHexDigit }
     }
+
+    /// Bare hex as System Settings writes an address.
+    static func colons(_ bare: String) -> String {
+        stride(from: 0, to: bare.count, by: 2).map { String(bare.dropFirst($0).prefix(2)) }.joined(separator: ":").uppercased()
+    }
 }
 
 /// The pad model the app is for and the household's pads of that model. This is the
@@ -65,11 +70,18 @@ enum Pads {
         Bundle.main.resourceURL?.appendingPathComponent("pads.json")
     }
 
+    /// Read from many threads: the probes, the pad's reports and the windows.
+    private static let lock = NSLock()
     private static var cached: (PadRegistry, String)?
+    /// When the user's file last changed, as it was when it was read.
+    private static var stamp: Date?
+    private static func fileDate() -> Date? { (try? FileManager.default.attributesOfItem(atPath: userFile.path))?[.modificationDate] as? Date }
 
     /// The registry and a word for where it was read from.
     static func load() -> (registry: PadRegistry, source: String) {
+        lock.lock(); defer { lock.unlock() }
         if let c = cached { return c }
+        stamp = fileDate()
         let out: (PadRegistry, String)
         if let data = try? Data(contentsOf: userFile), let r = try? PadRegistry.decode(data) {
             out = (r, userFile.path)
@@ -82,10 +94,16 @@ enum Pads {
         return out
     }
 
-    static func reload() { cached = nil }
+    static func reload() { lock.lock(); cached = nil; lock.unlock() }
+
+    /// Reads the list again when the file has changed since, by `--add-pad` or by hand.
+    static func follow() {
+        lock.lock(); defer { lock.unlock() }
+        if let c = cached, c.1 != "made up", fileDate() != stamp { cached = nil }
+    }
 
     /// Uses the made-up pads until this run ends, whatever the household's list says or lacks.
-    static func standIn() { cached = (.madeUp, "made up") }
+    static func standIn() { lock.lock(); cached = (.madeUp, "made up"); lock.unlock() }
 
     static var registry: PadRegistry { load().registry }
     static var known: [KnownPad] { registry.pads }
@@ -101,26 +119,39 @@ enum Pads {
     }
 
     enum RegistryError: Error, CustomStringConvertible {
-        case badMAC(String), duplicate(String), notFound(String)
+        case badMAC(String), badMark, duplicate(String), notFound(String)
         var description: String {
             switch self {
+            case .badMark: return "a mark is one short word, up to 12 letters or digits"
             case .badMAC(let m): return "\(m) is not a Bluetooth address (six pairs of hex, like D0:27:96:F5:49:AD)"
             case .duplicate(let m): return "a pad with that mark or address already exists: \(m)"
             case .notFound(let m): return "no pad marked \(m)"
             }
         }
+        /// The same for a line under the field.
+        var words: String {
+            switch self {
+            case .badMark: return "One short word"
+            case .duplicate(let m): return "\(m) is taken"
+            default: return description
+            }
+        }
+    }
+
+    /// A mark as the rows write it, or nil when it is not one.
+    static func mark(_ typed: String) -> String? {
+        let m = typed.trimmingCharacters(in: .whitespaces).uppercased()
+        return (1...12).contains(m.count) && m.allSatisfy { $0.isLetter || $0.isNumber } ? m : nil
     }
 
     /// Adds a pad and writes the user's file. The mark is uppercased so rows read alike.
     static func add(mark: String, mac: String, note: String?) throws {
         let bare = KnownPad.bare(mac)
         guard bare.count == 12 else { throw RegistryError.badMAC(mac) }
+        guard let m = Pads.mark(mark) else { throw RegistryError.badMark }
         var r = registry
-        let m = mark.uppercased()
         if r.pads.contains(where: { $0.mark == m || $0.bareMAC == bare }) { throw RegistryError.duplicate(m) }
-        let formatted = stride(from: 0, to: 12, by: 2).map { String(bare[bare.index(bare.startIndex, offsetBy: $0)..<bare.index(bare.startIndex, offsetBy: $0 + 2)]) }
-            .joined(separator: ":").uppercased()
-        r.pads.append(KnownPad(mark: m, mac: formatted, note: note))
+        r.pads.append(KnownPad(mark: m, mac: KnownPad.colons(bare), note: note))
         try save(r)
     }
 

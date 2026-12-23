@@ -91,7 +91,7 @@ struct WindowPage: View {
                 SettingsKit.About(Xenon.facts, icon: { LivePads(model: model) }, back: { Color.clear }) { updater }
             } else {
                 switch SettingsPage(rawValue: place.id) ?? .general {
-                case .general: GeneralPage()
+                case .general: GeneralPage(model: model)
                 case .appearance: AppearancePage(model: model, look: prefs.kitLook, size: $prefs.textSize)
                 case .updates: UpdatesPage(model: model)
                 case .keyboard: KeyboardPage()
@@ -153,6 +153,7 @@ struct LivePads: View {
 }
 
 struct GeneralPage: View {
+    @ObservedObject var model: XenonModel
     @State private var inSwitcher = DockPresence.showsInSwitcher
 
     var body: some View {
@@ -162,7 +163,7 @@ struct GeneralPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Show in Dock and app switcher")
                         Text("While a Xenon Doctor window is open. macOS shows the two together.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                     }
                 }
                 .onChange(of: inSwitcher) { _, on in MainActor.assumeIsolated { DockPresence.showsInSwitcher = on } }
@@ -170,22 +171,7 @@ struct GeneralPage: View {
             } header: {
                 Label("Window", systemImage: "macwindow").foregroundStyle(.gray)
             }
-            Section {
-                ForEach(Pads.registry.pads, id: \.mac) { pad in
-                    LabeledContent {
-                        Text(pad.mac).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pad.mark)
-                            if let n = pad.note { Text(n).font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                }
-                Text("To add or remove a pad, run XenonDoctor --add-pad or --remove-pad in Terminal.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } header: {
-                Label("Controllers", systemImage: "gamecontroller.fill").foregroundStyle(.gray).setting("pads")
-            }
+            PadsSection(model: model)
         }
         .formStyle(.grouped)
     }
@@ -209,7 +195,7 @@ struct AppearancePage: View {
                         .help("System follows the Mac's light or dark setting").setting("theme")
                     LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }.setting("size")
                     Text("Applies to the panel, the hover card and this window.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                 } header: {
                     Label("Look", systemImage: "paintbrush.fill").foregroundStyle(.blue)
                 }
@@ -309,9 +295,9 @@ struct KeyboardPage: View {
                     }
                     .setting("key-\(a.rawValue)")
                 }
-                if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                if let problem { Text(problem).font(.system(size: Prefs.shared.size(11))).foregroundStyle(.red) }
                 HStack {
-                    Text("Works while the panel is open.").font(.caption).foregroundStyle(.secondary)
+                    Text("Works while the panel is open.").font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                     Spacer()
                     Button("Reset to defaults") { prefs.resetKeys(); drafts = [:]; problem = nil }
                         .help("Back to Cmd-O, Cmd-T, Cmd-M and Cmd-G")

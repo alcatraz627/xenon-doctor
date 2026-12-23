@@ -61,6 +61,10 @@ enum SelfTest {
             check("registry: round trip", (try? PadRegistry.decode(data)) == PadRegistry.builtIn)
         }
 
+        // A mark is one short word, however it was typed.
+        check("pads: a mark is tidied", Pads.mark(" triangle ") == "TRIANGLE")
+        check("pads: a mark that is none", ["", "  ", "TWO WORDS", "ABCDEFGHIJKLM", "A/B"].allSatisfy { Pads.mark($0) == nil })
+
         // Idle rows fade, broken rows do not; the easter egg needs every row fine and the game up.
         check("idle: fades", LinkState(.game, ok: true, detail: "not running", idle: true).dotColor.alphaComponent < 1)
         check("idle: broken never fades", LinkState(.game, ok: false, detail: "x", idle: true).dotColor.alphaComponent == 1)

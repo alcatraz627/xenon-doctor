@@ -48,6 +48,7 @@ final class StatusItemController: NSObject {
         model.onAction = { [weak self] a in self?.perform(a) }
         model.onSettings = { [weak self] in self?.openSettings() }
         model.onCheckNow = { [weak self] in self?.refresh() }
+        PadList.shared.onChange = { [weak self] in self?.refresh() }
         model.onCheckUpdates = { [weak self] in self?.updater.check(force: true) }
         model.onInstallUpdate = { [weak self] in self?.updater.installAvailable() }
         doctor.onRepair = { [weak self] kind in self?.run(kind) }
@@ -105,13 +106,16 @@ final class StatusItemController: NSObject {
     }
 
     private var reading = false
+    /// Asked for while a read was running, which may have started from what has since changed.
+    private var readAgain = false
 
     /// Reads the chain once. The first read streams each row in as its probe answers;
     /// later reads keep the rows on screen and only show "Checking" if they run past
     /// half a second, because a quicker wait needs no sign at all.
     func refresh() {
-        guard !busy, !reading else { return }
-        reading = true
+        guard !busy else { return }
+        guard !reading else { readAgain = true; return }
+        (reading, readAgain) = (true, false)
         let firstLoad = model.snapshot == nil
         let slow = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -133,6 +137,7 @@ final class StatusItemController: NSObject {
                 self.reading = false
                 self.model.checking = false
                 self.apply(snap)
+                if self.readAgain { self.refresh() }
             }
         }
     }
@@ -251,6 +256,7 @@ final class StatusItemController: NSObject {
 
     private func run(_ kind: RepairKind) {
         guard !busy else { return }
+        if kind == .addPad { closePanel(); doctor.show(SettingsPage.general); schedule(); return }
         busy = true
         model.busy = kind
         redrawWindow()

@@ -63,6 +63,26 @@ struct PadProbe: Probe {
         return out
     }
 
+    /// A controller this Mac knows and the list does not.
+    struct Stranger: Equatable, Identifiable {
+        let name: String, mac: String
+        var id: String { mac }
+    }
+
+    /// The controllers this Mac has paired, or has on now, that are not in the list. Nil when
+    /// macOS will not say. Can wait on Bluetooth for good, so never called on the main thread.
+    static func strangers() -> [Stranger]? {
+        var out = PadBattery.shared.attachedStrangers().map { Stranger(name: "Stratos Xenon", mac: KnownPad.colons($0)) }
+        guard !RadioProbe.permissionUndecided, !RadioProbe.permissionDenied, let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return out.isEmpty ? nil : out }
+        for d in paired {
+            // Bluetooth's own word for what a device is: 5 is an input device, and of those 1 is a joystick and 2 a gamepad.
+            guard let mac = d.addressString, Pads.pad(forMAC: mac) == nil, d.deviceClassMajor == 5, [1, 2].contains(d.deviceClassMinor & 0x0F),
+                  !out.contains(where: { KnownPad.bare($0.mac) == KnownPad.bare(mac) }) else { continue }
+            out.append(Stranger(name: d.name ?? "Controller", mac: KnownPad.colons(KnownPad.bare(mac))))
+        }
+        return out
+    }
+
     static func isDualShock(_ c: GCController) -> Bool {
         c.productCategory.contains("DualShock") || c.extendedGamepad is GCDualShockGamepad
     }
@@ -148,9 +168,8 @@ struct PadProbe: Probe {
         if now.any || !now.gc.isEmpty {
             // Something with this pad's ids is attached, but it is not in the registry.
             PadProbe.remember([])
-            return LinkState(.pad, ok: false, detail: "a Stratos Xenon is connected that is not in the pad list",
-                             hint: "Add it once from a terminal: XenonDoctor --add-pad MARK address. Its address is in System Settings, Bluetooth, under the pad's name.",
-                             brief: "Unknown pad; add it with --add-pad")
+            return LinkState(.pad, ok: false, detail: "a new pad is connected", repair: .addPad,
+                             hint: "It is not in the list yet. Give it a mark in Settings.", brief: "Not in the list; give it a mark")
         }
 
         // Nothing attached: ask the Bluetooth stack whether a pad is at least paired. Not

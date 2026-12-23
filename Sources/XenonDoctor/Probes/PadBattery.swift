@@ -39,6 +39,12 @@ final class PadBattery {
         return attached.sorted { $0.value < $1.value }.compactMap { Pads.pad(forMAC: $0.key) }
     }
 
+    /// The addresses of attached pads of this model that are not in the list.
+    func attachedStrangers() -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        return attached.keys.filter { Pads.pad(forMAC: $0) == nil }.sorted()
+    }
+
     /// True when any device with the pad's vendor and product id is attached, known or not.
     var anyAttached: Bool {
         lock.lock(); defer { lock.unlock() }

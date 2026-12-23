@@ -266,12 +266,12 @@ struct GoThere: Repair {
     func run() -> LinkState {
         if kind == .openAccessibility {
             KeyMapper.requestTrust()
-        } else {
+        } else if kind != .addPad {   // the app opens its own Settings for that one
             NSWorkspace.shared.open(url)
         }
         Thread.sleep(forTimeInterval: 1.5)
         switch kind {
-        case .openBluetooth: return PadProbe().read()
+        case .openBluetooth, .addPad: return PadProbe().read()
         case .openBluetoothPrivacy: return RadioProbe().read()
         case .openAccessibility: return GameProbe(game: .undertale).read()
         case .installSteam: return SteamProbe().read()
@@ -291,7 +291,7 @@ enum Repairs {
         case .clearPadBlock: return ClearPadBlock()
         case .relaunchGame, .relaunchFactorio, .relaunchUndertale: return RelaunchGame(game: Game.forRelaunch(kind) ?? .stardew)
         case .enableFactorioPad: return EnableFactorioPad()
-        case .openBluetooth, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return GoThere(kind: kind)
+        case .openBluetooth, .addPad, .openBluetoothPrivacy, .openAccessibility, .installSteam, .installGame, .installFactorio, .installUndertale: return GoThere(kind: kind)
         }
     }
 

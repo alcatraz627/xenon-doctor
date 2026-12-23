@@ -10,6 +10,8 @@ import SwiftUI
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
         Pads.standIn()   // a picture gets shared; the household's addresses and notes do not
+        PadList.shared.looks = false   // and nothing here asks macOS about Bluetooth
+        PadList.shared.found = .some([.init(name: "Wireless Controller", mac: "00:00:5E:00:53:03")])
         Prefs.keeps = false
         Prefs.shared.textSize = .medium
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -86,6 +86,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     }
 
     func show(_ tab: Tab) { show(tab.page.id) }
+    func show(_ page: SettingsPage) { show(page.rawValue) }
 
     /// Settings is a tab of the one window, on the page that was open last.
     func showSettings() { show(SettingsKit.settingsPage(in: Self.settings)) }
