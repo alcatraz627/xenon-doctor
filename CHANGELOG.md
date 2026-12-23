@@ -3,6 +3,12 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## 0.9.1 (2026-12-24)
+
+### Fixed
+- A pad that is on but not recognised yet no longer offers Reconnect, which did nothing for it. The row
+  says what does: turn the pad off, then press PS.
+
 ## 0.9.0 (2026-12-24)
 
 ### Added

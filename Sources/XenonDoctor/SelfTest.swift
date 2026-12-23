@@ -268,6 +268,7 @@ enum SelfTest {
         for (pad, percent) in zip(madeUp, [85, 15]) { PadBattery.shared.rehearse(PadBattery.State(), pad: pad, charge: percent) }
         let both = PadProbe.row(madeUp, [])
         check("pads: each its own charge", !both.ok && shown(both) == [.init(mark: "SQUARE", on: true, battery: 0.85), .init(mark: "CIRCLE", on: true, battery: 0.15)])
+        check("pads: one that is on is not offered Reconnect, which skips it", both.repair == nil && both.next == "turn the pad off and on")
         check("pads: the banner follows the lower", LivePads.battery(ChainSnapshot(links: [both], takenAt: Date())) == 0.15)
         PadBattery.shared.rehearse(nil, pad: madeUp[0])
         check("pads: one gone during a slow read", shown(Chain.stale(both)).map(\.on) == [false, true])
