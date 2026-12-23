@@ -395,8 +395,10 @@ enum SelfTest {
         func says(_ tag: String, _ u: Updater) -> Bool { if case .available(let r) = u.state { return r.tag == tag } else { return false } }
         let big = String(data: list, encoding: .utf8)!.replacingOccurrences(of: "v0.6.0", with: "v90.6.0").data(using: .utf8)!
         let plain = "{\"tag_name\":\"v80.0.0\",\"assets\":[{\"name\":\"a.zip\",\"browser_download_url\":\"https://x/a.zip\"}]}".data(using: .utf8)!
-        updater().startPolling()
+        let first = updater()   // held, or there would be nobody to hear the answer
+        first.startPolling()
         reply(0, nil)
+        check("update: a failure is said", first.state != .checking && kept == nil)
         let again = updater()
         again.startPolling()
         check("update: a failed check is not up to date after a relaunch", again.state == .checking && again.lastCheck == nil)
