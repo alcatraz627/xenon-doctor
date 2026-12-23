@@ -105,7 +105,7 @@ struct PadsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     chain(s, 17)
                     Text(s.trouble ?? (s.playing ? "Choppa da Wood (enjoy the game)" : "Ready when you are"))
-                        .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)

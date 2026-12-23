@@ -3,7 +3,7 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
-## Unreleased
+## 0.8.0 (2026-12-23)
 
 ### Added
 - Search in Settings: ⌘F, then the arrows or Return. The setting found is lit.
@@ -11,6 +11,7 @@ with its zip, which the app's update row installs.
 
 ### Fixed
 - A system command that hangs is given up after 20 seconds, so a row or a repair no longer waits for ever.
+- The desktop widget shows its whole message; the end of a long one was cut off.
 
 ## 0.7.0 (2026-12-23)
 
