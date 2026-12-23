@@ -282,6 +282,18 @@ enum SelfTest {
         check("hint: capped", (long.menuHint?.count ?? 0) <= 64 && long.menuHint?.hasSuffix("…") == true)
         check("hint: none", LinkState(.pad, ok: true, detail: "x").menuHint == nil)
 
+        // Reconnect restarts Bluetooth by itself only when no other device would drop.
+        func reconnect(others: [String]?, answers: Bool = false) -> (restarts: Int, offered: Bool) {
+            var restarts = 0
+            ReconnectPad(connect: { answers }, others: { others }, restart: { restarts += 1 }).attempt()
+            return (restarts, ReconnectPad.heldBack)
+        }
+        check("reconnect: a mouse is not dropped unasked", reconnect(others: ["Mouse"]) == (0, true))
+        check("reconnect: not known is not nothing", reconnect(others: nil) == (0, true))
+        check("reconnect: alone, it restarts by itself", reconnect(others: []) == (1, false))
+        check("reconnect: a pad that answers needs no restart", reconnect(others: [], answers: true) == (0, false))
+        check("reconnect: the button says who drops", OtherDevices.cost(["A", "B", "C", "D"]) == "Drops A, B and 2 more for a few seconds" && OtherDevices.cost(["A"]) == "Drops A for a few seconds")
+
         // Go-there buttons are marked so the menu shows an arrow instead of a wrench.
         check("repair: goes there", RepairKind.installSteam.goesThere && !RepairKind.applyPin.goesThere)
 

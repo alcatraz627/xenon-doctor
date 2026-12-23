@@ -73,7 +73,7 @@ enum Link: String, CaseIterable {
 /// A button the app can offer. Most repair something; the go-there ones open the one
 /// place where the fix lives, because the app cannot do it for the person.
 enum RepairKind: String, CaseIterable {
-    case powerOnRadio, reconnectPad, restartSteam, applyPin, clearPadBlock
+    case powerOnRadio, reconnectPad, restartBluetooth, restartSteam, applyPin, clearPadBlock
     case relaunchGame, relaunchFactorio, relaunchUndertale, enableFactorioPad
     case openBluetoothPrivacy, openAccessibility, installSteam, installGame, installFactorio, installUndertale
 
@@ -81,6 +81,7 @@ enum RepairKind: String, CaseIterable {
         switch self {
         case .powerOnRadio: return "Turn Bluetooth on"
         case .reconnectPad: return "Reconnect controller"
+        case .restartBluetooth: return "Restart Bluetooth"
         case .restartSteam: return "Restart Steam"
         case .applyPin: return "Fix Steam settings"
         case .clearPadBlock: return "Clear the stale controller block"
@@ -140,8 +141,13 @@ struct LinkState: Equatable {
     /// The pads that are on, even while something else about them is wrong. Only the
     /// controller row has any.
     let pads: [PadOn]
+    /// A stronger fix that touches more than this row, and what it does to the rest. Offered
+    /// beside the first one, never run by it.
+    struct Second: Equatable { let repair: RepairKind, note: String }
+    let second: Second?
 
-    init(_ link: Link, ok: Bool, detail: String, repair: RepairKind? = nil, hint: String? = nil, brief: String? = nil, idle: Bool = false, inPlay: Bool = false, pads: [PadOn] = []) {
+    init(_ link: Link, ok: Bool, detail: String, repair: RepairKind? = nil, hint: String? = nil, brief: String? = nil, idle: Bool = false, inPlay: Bool = false, pads: [PadOn] = [],
+         second: Second? = nil) {
         self.link = link
         self.ok = ok
         self.detail = detail
@@ -151,6 +157,7 @@ struct LinkState: Equatable {
         self.idle = idle
         self.inPlay = inPlay
         self.pads = pads
+        self.second = second
     }
 
     var severity: Severity {
@@ -216,6 +223,7 @@ struct ChainSnapshot {
             let mark = s.ok ? "ok  " : "FIX "
             var line = "\(s.link.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(mark) \(s.detail)"
             if let r = s.repair { line += "  [\(r.title)]" }
+            if let more = s.second { line += "  [\(more.repair.title): \(more.note)]" }
             if let h = s.hint { line += "\n       \(h)" }
             return line
         }.joined(separator: "\n")
@@ -335,6 +343,13 @@ struct Chain {
         LinkState(.factorio, ok: true, detail: "not running", idle: true),
         LinkState(.undertale, ok: true, detail: "not running", idle: true),
     ], takenAt: Date().addingTimeInterval(-40))
+
+    /// The same after a try that no pad answered, with other things on Bluetooth.
+    static let demoHeldBack = ChainSnapshot(links: demoFixable.links.map { s in
+        guard s.link == .pad else { return s }
+        return LinkState(.pad, ok: false, detail: s.detail, repair: s.repair, hint: s.hint, brief: s.brief,
+                         second: .init(repair: .restartBluetooth, note: OtherDevices.cost(["Magic Mouse", "Magic Keyboard", "AirPods Pro"])))
+    }, takenAt: Date())
 
     static let demoNeedsYou = ChainSnapshot(links: [
         LinkState(.radio, ok: false, detail: "not answering",

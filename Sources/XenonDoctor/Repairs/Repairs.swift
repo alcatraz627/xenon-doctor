@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import IOBluetooth
+import IOKit
 
 /// Turn the radio on and wait for it.
 struct PowerOnRadio: Repair {
@@ -13,13 +14,22 @@ struct PowerOnRadio: Repair {
     }
 }
 
-/// Ask each paired known pad to connect. If nothing answers within eight seconds, power
-/// the radio off and on once and try again. A pad that is switched off cannot answer,
-/// and the hint on the resulting state says what to press.
+/// Ask each paired known pad to connect. A pad that is switched off cannot answer, and the
+/// hint on the resulting state says what to press. Restarting Bluetooth can help a pad that
+/// is on, but it drops everything else that uses it, so this does that only when nothing
+/// else does. Otherwise the row offers it as a button of its own.
 struct ReconnectPad: Repair {
     let kind = RepairKind.reconnectPad
+    var connect: () -> Bool = ReconnectPad.ask
+    var others: () -> [String]? = OtherDevices.connected
+    var restart: () -> Void = RestartBluetooth.cycle
 
-    private func tryConnect() -> Bool {
+    /// True after a try that no pad answered and that left Bluetooth alone for the others' sake.
+    private(set) static var heldBack = false
+    /// A pad is on, so there is nothing left to offer.
+    static func answered() { heldBack = false }
+
+    static func ask() -> Bool {
         guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return false }
         var any = false
         for d in devices {
@@ -34,15 +44,72 @@ struct ReconnectPad: Repair {
         return any
     }
 
+    func attempt() {
+        ReconnectPad.heldBack = false
+        if connect() { return }
+        guard others()?.isEmpty == true else { ReconnectPad.heldBack = true; return }
+        restart()
+        _ = connect()
+    }
+
     func run() -> LinkState {
-        if tryConnect() { return PadProbe().read() }
+        attempt()
+        return PadProbe().read()
+    }
+}
+
+/// Power the radio off and on, then ask the pads again.
+struct RestartBluetooth: Repair {
+    let kind = RepairKind.restartBluetooth
+
+    static func cycle() {
         btPowerSet(0)
         Thread.sleep(forTimeInterval: 2)
         btPowerSet(1)
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline && btPowerGet() != 1 { Thread.sleep(forTimeInterval: 0.2) }
-        _ = tryConnect()
+    }
+
+    func run() -> LinkState {
+        ReconnectPad.answered()
+        RestartBluetooth.cycle()
+        _ = ReconnectPad.ask()
         return PadProbe().read()
+    }
+}
+
+/// What else is using Bluetooth right now, by name: a mouse, a keyboard, headphones.
+enum OtherDevices {
+    /// Nil when macOS will not say, which is not the same as nothing.
+    static func connected() -> [String]? {
+        guard let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
+        var names = paired.filter { $0.isConnected() && Pads.pad(forMAC: $0.addressString ?? "") == nil }.map { $0.name ?? "a device" }
+        for name in lowEnergy() where !names.contains(name) { names.append(name) }
+        return names
+    }
+
+    /// Mice and keyboards on Bluetooth Low Energy, which the list of paired devices can leave out.
+    private static func lowEnergy() -> [String] {
+        var found: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOHIDDevice"), &found) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(found) }
+        var out: [String] = []
+        while case let device = IOIteratorNext(found), device != 0 {
+            defer { IOObjectRelease(device) }
+            func value(_ key: String) -> Any? { IORegistryEntryCreateCFProperty(device, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+            guard (value("Transport") as? String)?.hasPrefix("Bluetooth") == true else { continue }
+            if value("VendorID") as? Int == Pads.vendorID, value("ProductID") as? Int == Pads.productID { continue }
+            out.append(value("Product") as? String ?? "a device")
+        }
+        return out
+    }
+
+    /// What restarting Bluetooth does to them, said beside its button.
+    static func cost(_ names: [String]?) -> String {
+        guard let names else { return "Drops every Bluetooth device for a few seconds" }
+        guard !names.isEmpty else { return "Nothing else is using Bluetooth" }
+        let shown = names.count > 3 ? Array(names.prefix(2)) + ["\(names.count - 2) more"] : names
+        return "Drops \(shown.count > 1 ? shown.dropLast().joined(separator: ", ") + " and " + shown.last! : shown[0]) for a few seconds"
     }
 }
 
@@ -215,6 +282,7 @@ enum Repairs {
         switch kind {
         case .powerOnRadio: return PowerOnRadio()
         case .reconnectPad: return ReconnectPad()
+        case .restartBluetooth: return RestartBluetooth()
         case .restartSteam: return RestartSteam()
         case .applyPin: return ApplyPin()
         case .clearPadBlock: return ClearPadBlock()

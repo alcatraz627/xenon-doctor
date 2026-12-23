@@ -169,34 +169,16 @@ struct PanelView: View {
 
     private func words(_ s: LinkState) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                Text(s.link.title).font(.system(size: prefs.size(13), weight: .semibold))
-                Text(Charge.without(s.detail)).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(s.link.title).font(.system(size: prefs.size(13), weight: .semibold)).fixedSize()
+                Text(Charge.without(s.detail)).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let c = Charge(detail: s.detail) { BatteryView(charge: c, height: prefs.size(13)) }
             }
             .hoverHint(s.detail, $hint)
             .accessibilityElement(children: .combine)
             .accessibilityValue(s.ok ? "fine" : s.severity.word)
-            if let r = s.repair {
-                let working = model.busy == r
-                HStack(spacing: 6) {
-                    Button {
-                        model.onRepair(r)
-                    } label: {
-                        Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
-                            .font(.system(size: prefs.size(12), weight: .semibold))
-                    }
-                    .buttonStyle(FixButton(tint: Color(nsColor: s.severity.color), lit: over == s.link))
-                    .disabled(model.busy != nil)
-                    .hoverHint(r.goesThere ? "Opens where you finish this yourself" : "Fixes this row, then reads every row again", $hint)
-                    if working {
-                        ProgressView().controlSize(.mini)
-                        Text(r.waitNote.map { "Working, \($0)" } ?? "Working")
-                            .font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
-                    }
-                }
-            }
+            RepairButtons(state: s, busy: model.busy, size: 12, lit: over == s.link, hint: $hint, press: model.onRepair)
             if let h = s.menuHint {
                 Text(h).font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

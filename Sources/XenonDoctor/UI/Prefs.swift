@@ -55,9 +55,11 @@ final class Prefs: ObservableObject {
     static let reservedKeys: Set<String> = ["q", "w", ",", "h", "1", "2", "3", "4"]
 
     private let defaults = UserDefaults.standard
+    /// Off while pictures are drawn at every size, so the person's own choice is left alone.
+    static var keeps = true
 
     @Published var look: Look { didSet { defaults.set(look.rawValue, forKey: "look"); applyLook() } }
-    @Published var textSize: SettingsKit.Size { didSet { defaults.set(textSize.rawValue, forKey: "textSize") } }
+    @Published var textSize: SettingsKit.Size { didSet { if Prefs.keeps { defaults.set(textSize.rawValue, forKey: "textSize") } } }
     @Published var channel: Channel { didSet { defaults.set(channel.rawValue, forKey: "updateChannel") } }
     @Published private(set) var keys: [Action: String]
 

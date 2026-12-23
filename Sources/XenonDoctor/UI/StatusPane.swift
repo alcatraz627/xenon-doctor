@@ -205,23 +205,70 @@ private struct Trouble: View {
                 Text(h).font(.system(size: prefs.size(12))).foregroundStyle(state.ok ? .secondary : .primary)
                     .lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
-            if let r = state.repair {
-                let working = model.shown.busy == r
-                HStack(spacing: 9) {
-                    Button { model.onRepair(r) } label: {
-                        Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
-                            .font(.system(size: prefs.size(13), weight: .semibold))
-                    }
-                    .buttonStyle(FixButton(tint: Color(nsColor: state.severity.color), lit: model.over == state.link))
-                    .disabled(model.shown.busy != nil)
-                    .help(model.shown.busy == nil ? "" : working ? "Running now" : "Wait for the other fix to finish")
-                    if working {
-                        ProgressView().controlSize(.small)
-                        Text(r.waitNote.map { "Working, \($0)" } ?? "Working").font(.system(size: prefs.size(12))).foregroundStyle(.secondary)
-                    }
+            RepairButtons(state: state, busy: model.shown.busy, size: 13, lit: model.over == state.link, press: model.onRepair)
+        }
+    }
+}
+
+/// The buttons for a link in trouble: the one that mends it, and below it the stronger one
+/// when there is one, with what that does to everything else.
+struct RepairButtons: View {
+    @ObservedObject var prefs = Prefs.shared
+    let state: LinkState, busy: RepairKind?
+    let size: CGFloat
+    var lit = false
+    /// Where the panel says what the pointer is over; elsewhere a tooltip does.
+    var hint: Binding<String> = .constant("")
+    let press: (RepairKind) -> Void
+
+    var body: some View {
+        if let r = state.repair {
+            HStack(spacing: 8) {
+                Button { press(r) } label: { face(r) }
+                    .buttonStyle(FixButton(tint: Color(nsColor: state.severity.color), lit: lit))
+                    .modifier(Says(repair: r, busy: busy, hint: hint))
+                working(r)
+            }
+        }
+        if let more = state.second {
+            // Side by side where there is width for it, as in the window; the panel stacks them.
+            let row = size > 12 ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            row {
+                Button { press(more.repair) } label: { face(more.repair).padding(.horizontal, 8).padding(.vertical, 5) }
+                    .buttonStyle(SoftButton(lit: true)).fixedSize()
+                    .modifier(Says(repair: more.repair, busy: busy, hint: hint))
+                if busy == more.repair { HStack(spacing: 8) { working(more.repair) } } else {
+                    Text(more.note).font(.system(size: prefs.size(size - 1.5))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+
+    private func face(_ r: RepairKind) -> some View {
+        Label(r.title, systemImage: r.symbol).font(.system(size: prefs.size(size), weight: .semibold))
+    }
+
+    @ViewBuilder private func working(_ r: RepairKind) -> some View {
+        if busy == r {
+            ProgressView().controlSize(size > 12 ? .small : .mini)
+            Text(r.waitNote.map { "Working, \($0)" } ?? "Working").font(.system(size: prefs.size(size - 1))).foregroundStyle(.secondary)
+        }
+    }
+
+    private struct Says: ViewModifier {
+        let repair: RepairKind, busy: RepairKind?
+        let hint: Binding<String>
+        func body(content: Content) -> some View {
+            content.disabled(busy != nil)
+                .hoverHint(repair.goesThere ? "Opens where you finish this yourself" : "Then every row is read again", hint)
+                .help(busy == nil ? "" : busy == repair ? "Running now" : "Wait for the other fix to finish")
+        }
+    }
+}
+
+extension RepairKind {
+    var symbol: String {
+        self == .restartBluetooth ? "arrow.triangle.2.circlepath" : goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill"
     }
 }
 

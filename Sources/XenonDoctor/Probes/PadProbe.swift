@@ -141,7 +141,7 @@ struct PadProbe: Probe {
 
     func read() -> LinkState {
         let now = PadProbe.attachedNow()
-        if !now.pads.isEmpty { return PadProbe.row(now.pads, now.gc) }
+        if !now.pads.isEmpty { ReconnectPad.answered(); return PadProbe.row(now.pads, now.gc) }
 
         if now.any || !now.gc.isEmpty {
             // Something with this pad's ids is attached, but it is not in the registry.
@@ -168,6 +168,7 @@ struct PadProbe: Probe {
         return LinkState(.pad, ok: false, detail: "\(marks) paired, not connected",
                          repair: .reconnectPad,
                          hint: "Press PS once. If it blinks, connects, then drops: " + PadProbe.pairingHint,
-                         brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief)
+                         brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief,
+                         second: ReconnectPad.heldBack ? .init(repair: .restartBluetooth, note: OtherDevices.cost(OtherDevices.connected())) : nil)
     }
 }

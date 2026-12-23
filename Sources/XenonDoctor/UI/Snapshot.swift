@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import SwiftUI
 
 /// `--snapshot <dir>` draws every surface to a PNG without showing a window or touching
@@ -9,6 +10,8 @@ import SwiftUI
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
         Pads.standIn()   // a picture gets shared; the household's addresses and notes do not
+        Prefs.keeps = false
+        Prefs.shared.textSize = .medium
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // The first read in progress: Bluetooth and Steam have answered, the pad has not.
         let arrived: [Link: LinkState] = [
@@ -19,6 +22,7 @@ enum Snapshot {
         struct State { let name: String; let snap: ChainSnapshot?; var arrived: [Link: LinkState] = [:]; var checking = false; var busy: RepairKind? = nil }
         let states: [State] = [
             State(name: "fixable", snap: Chain.demoFixable),
+            State(name: "heldback", snap: Chain.demoHeldBack),
             State(name: "needsyou", snap: Chain.demoNeedsYou),
             State(name: "playing", snap: Chain.demoPlaying),
             State(name: "loading", snap: nil, arrived: arrived),
@@ -63,6 +67,19 @@ enum Snapshot {
                 let file = dir.appendingPathComponent("window-\(page.id)-\(name).png")
                 if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
             }
+            // Every surface again at the two ends of the text size, where words run out of room.
+            for size in [SettingsKit.Size.smallest, .largest] {
+                Prefs.shared.textSize = size
+                let low = XenonModel()
+                (low.snapshot, low.update, low.lastUpdateCheck) = (Chain.demoHeldBack, .upToDate, Date().addingTimeInterval(-7200))
+                let views: [(String, NSView)] = [("panel", host(PanelView(model: low))), ("hover", host(HoverCard(model: low)))]
+                    + (DoctorWindow.pages + DoctorWindow.settings).map { ($0.id, DoctorWindow.view(model: low, place: $0.id)) }
+                for (surface, view) in views {
+                    let file = dir.appendingPathComponent("\(size.rawValue)-\(surface)-\(name).png")
+                    if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+                }
+            }
+            Prefs.shared.textSize = .medium
         }
         print("snapshot: \(written) images in \(dir.path)")
         if !failed.isEmpty { print("snapshot: FAIL could not draw \(failed.joined(separator: ", "))") }
