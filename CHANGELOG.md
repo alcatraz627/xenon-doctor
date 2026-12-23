@@ -5,6 +5,10 @@ with its zip, which the app's update row installs.
 
 ## Unreleased
 
+### Added
+- Search in Settings: ⌘F, then the arrows or Return. The setting found is lit.
+- Five text sizes in place of three, also with ⌘+, ⌘− and ⌘0.
+
 ### Fixed
 - A system command that hangs is given up after 20 seconds, so a row or a repair no longer waits for ever.
 

@@ -43,9 +43,9 @@ struct WindowBar: View {
 
     var body: some View {
         SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
-                           look: prefs.kitLook, size: prefs.kitSize, icon: { LivePads(model: model) },
+                           look: prefs.kitLook, size: $prefs.textSize, search: DoctorWindow.search, icon: { LivePads(model: model) },
                            back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true) })
-            .environment(\.settingsKitScale, prefs.textSize.scale)
+            .environment(\.settingsKitScale, prefs.textSize.text())
     }
 
     /// The state's own colour, as the menu bar icon has it.
@@ -74,15 +74,16 @@ struct WindowPage: View {
             } else {
                 switch SettingsPage(rawValue: place.id) ?? .general {
                 case .general: GeneralPage()
-                case .appearance: AppearancePage(model: model, look: prefs.kitLook, size: prefs.kitSize)
+                case .appearance: AppearancePage(model: model, look: prefs.kitLook, size: $prefs.textSize)
                 case .updates: UpdatesPage(model: model)
                 case .keyboard: KeyboardPage()
                 }
             }
         }
-        .font(.system(size: 13 * prefs.textSize.scale))
+        .finds(DoctorWindow.search)
+        .font(.system(size: 13 * prefs.textSize.text()))
         .scrollContentBackground(.hidden)   // a form paints its own, a shade off the window
-        .environment(\.settingsKitScale, prefs.textSize.scale)
+        .environment(\.settingsKitScale, prefs.textSize.text())
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .id(place.id).transition(.opacity)
         .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.14), value: place.id)
@@ -148,6 +149,7 @@ struct GeneralPage: View {
                     }
                 }
                 .onChange(of: inSwitcher) { _, on in MainActor.assumeIsolated { DockPresence.showsInSwitcher = on } }
+                .setting("dock")
             } header: {
                 Label("Window", systemImage: "macwindow").foregroundStyle(.gray)
             }
@@ -165,7 +167,7 @@ struct GeneralPage: View {
                 Text("To add or remove a pad, run XenonDoctor --add-pad or --remove-pad in Terminal.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: {
-                Label("Controllers", systemImage: "gamecontroller.fill").foregroundStyle(.gray)
+                Label("Controllers", systemImage: "gamecontroller.fill").foregroundStyle(.gray).setting("pads")
             }
         }
         .formStyle(.grouped)
@@ -187,8 +189,8 @@ struct AppearancePage: View {
             Form {
                 Section {
                     LabeledContent { SettingsKit.LookPicker($look) } label: { Label("Theme", systemImage: "circle.lefthalf.filled") }
-                        .help("System follows the Mac's light or dark setting")
-                    LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }
+                        .help("System follows the Mac's light or dark setting").setting("theme")
+                    LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }.setting("size")
                     Text("Applies to the panel, the hover card and this window.")
                         .font(.caption).foregroundStyle(.secondary)
                 } header: {
@@ -212,7 +214,7 @@ struct UpdatesPage: View {
                     ForEach(Prefs.Channel.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .help("Beta also offers pre-releases")
+                .help("Beta also offers pre-releases").setting("channel")
                 LabeledContent("Last checked") {
                     if let d = model.lastUpdateCheck {
                         Text(Ago.text(d)).help(Ago.absolute(d))
@@ -238,6 +240,7 @@ struct UpdatesPage: View {
                         .disabled(model.update == .checking || model.update == .downloading)
                         .help(model.update == .downloading ? "Wait for the download to finish" : "Ask GitHub for a newer version")
                 }
+                .setting("check")
             } header: {
                 Label("Updates", systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
             }
@@ -287,6 +290,7 @@ struct KeyboardPage: View {
                     } label: {
                         Label(a.title, systemImage: a.symbol)
                     }
+                    .setting("key-\(a.rawValue)")
                 }
                 if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
                 HStack {
@@ -303,7 +307,7 @@ struct KeyboardPage: View {
                     LabeledContent(what) { Text(k).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
                 }
             } header: {
-                Label("Standard shortcuts", systemImage: "command").foregroundStyle(.orange)
+                Label("Standard shortcuts", systemImage: "command").foregroundStyle(.orange).setting("keys")
             }
         }
         .formStyle(.grouped)
@@ -326,11 +330,8 @@ struct KeyboardPage: View {
 }
 
 extension Prefs {
-    /// The theme and the size as the shared pickers hold them.
+    /// The theme as the shared picker holds it.
     var kitLook: Binding<SettingsKit.Look> {
         Binding(get: { .init(rawValue: self.look.rawValue) ?? .system }, set: { self.look = .init(rawValue: $0.rawValue) ?? .system })
-    }
-    var kitSize: Binding<SettingsKit.Size> {
-        Binding(get: { .init(rawValue: self.textSize.rawValue) ?? .medium }, set: { self.textSize = .init(rawValue: $0.rawValue) ?? .medium })
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import SwiftUI
 
 /// The owner's choices from Settings: how the app looks, how big its text is, which
@@ -11,20 +12,6 @@ final class Prefs: ObservableObject {
         case system, light, dark
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
-    }
-
-    enum TextSize: String, CaseIterable, Identifiable {
-        case small, medium, large
-        var id: String { rawValue }
-        var title: String { rawValue.capitalized }
-        /// Multiplies every font size in the panel and the window.
-        var scale: CGFloat {
-            switch self {
-            case .small: return 0.92
-            case .medium: return 1.0
-            case .large: return 1.15
-            }
-        }
     }
 
     enum Channel: String, CaseIterable, Identifiable {
@@ -70,13 +57,13 @@ final class Prefs: ObservableObject {
     private let defaults = UserDefaults.standard
 
     @Published var look: Look { didSet { defaults.set(look.rawValue, forKey: "look"); applyLook() } }
-    @Published var textSize: TextSize { didSet { defaults.set(textSize.rawValue, forKey: "textSize") } }
+    @Published var textSize: SettingsKit.Size { didSet { defaults.set(textSize.rawValue, forKey: "textSize") } }
     @Published var channel: Channel { didSet { defaults.set(channel.rawValue, forKey: "updateChannel") } }
     @Published private(set) var keys: [Action: String]
 
     private init() {
         look = Look(rawValue: defaults.string(forKey: "look") ?? "") ?? .system
-        textSize = TextSize(rawValue: defaults.string(forKey: "textSize") ?? "") ?? .medium
+        textSize = SettingsKit.Size(rawValue: defaults.string(forKey: "textSize") ?? "") ?? .medium
         channel = Channel(rawValue: defaults.string(forKey: "updateChannel") ?? "") ?? .stable
         var k: [Action: String] = [:]
         for a in Action.allCases { k[a] = defaults.string(forKey: "key.\(a.rawValue)") ?? a.defaultKey }
@@ -127,7 +114,7 @@ final class Prefs: ObservableObject {
     }
 
     /// A font size scaled by the chosen text size.
-    func size(_ base: CGFloat) -> CGFloat { (base * textSize.scale).rounded() }
+    func size(_ base: CGFloat) -> CGFloat { (base * textSize.text()).rounded() }
 }
 
 /// "just now", "12s ago", "4m ago", "2h ago", "3d ago": how long ago, for rows where recency

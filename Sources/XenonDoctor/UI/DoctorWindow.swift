@@ -28,6 +28,17 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     }
     static let pages = Tab.allCases.map(\.page) + [.init("about", "About", "info.circle", .indigo)]
     static let settings = SettingsPage.allCases.map { SettingsKit.Page($0.rawValue, $0.title, $0.symbol, $0.tint) }
+    /// Every setting by name. The row with the same id is lit when the search is on it.
+    @MainActor static let search = SettingsKit.Search([
+        .init("dock", "Show in Dock and app switcher", page: "general", words: "cmd tab icon window"),
+        .init("pads", "Controllers", page: "general", words: "pads add remove bluetooth address"),
+        .init("theme", "Theme", page: "appearance", words: "dark light"),
+        .init("size", "Text size", page: "appearance", words: "larger smaller zoom scale"),
+        .init("channel", "Channel", page: "updates", words: "beta stable pre-release"),
+        .init("check", "Check now", page: "updates", words: "update version new download"),
+    ] + Prefs.Action.allCases.map { .init("key-\($0.rawValue)", $0.title, page: "keyboard", words: "shortcut key panel") }
+      + [.init("keys", "Standard shortcuts", page: "keyboard", words: "keys cmd quit close esc")],
+        pages: settings, kept: "settings.search")
     /// What Ctrl-Tab and Cmd with a digit go through, in the order the bar shows them.
     private static var order: [String] { Tab.allCases.map(\.page.id) + ["settings", "about"] }
 
