@@ -3,7 +3,7 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
-## Unreleased
+## 0.8.1 (2026-12-23)
 
 ### Fixed
 - With two pads on, the widget shows each its own charge.
