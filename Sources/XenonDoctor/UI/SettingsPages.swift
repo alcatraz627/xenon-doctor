@@ -344,6 +344,8 @@ struct KeyRecorder: View {
         .help(waiting ? "esc keeps it" : "Change this key")
         .accessibilityLabel("\(name) shortcut, command \(key.uppercased())")
         .onDisappear(perform: stop)
+        // A closed window keeps its views, and the next key would be taken from the panel.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }
 
     private func listen() {

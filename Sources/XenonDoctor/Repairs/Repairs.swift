@@ -83,13 +83,15 @@ enum OtherDevices {
     /// Nil when macOS will not say, which is not the same as nothing.
     static func connected() -> [String]? {
         guard let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
-        var names = paired.filter { $0.isConnected() && Pads.pad(forMAC: $0.addressString ?? "") == nil }.map { $0.name ?? "a device" }
-        for name in lowEnergy() where !names.contains(name) { names.append(name) }
+        let on = paired.filter { $0.isConnected() && Pads.pad(forMAC: $0.addressString ?? "") == nil }
+        var names = on.map { $0.name ?? "a device" }
+        for name in lowEnergy(but: Set(on.compactMap { $0.addressString.map(KnownPad.bare) })) where !names.contains(name) { names.append(name) }
         return names
     }
 
-    /// Mice and keyboards on Bluetooth Low Energy, which the list of paired devices can leave out.
-    private static func lowEnergy() -> [String] {
+    /// Mice and keyboards on Bluetooth Low Energy, which the list of paired devices can leave
+    /// out. `but` is the addresses already counted, which can go by another name here.
+    private static func lowEnergy(but counted: Set<String>) -> [String] {
         var found: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOHIDDevice"), &found) == KERN_SUCCESS else { return [] }
         defer { IOObjectRelease(found) }
@@ -99,6 +101,7 @@ enum OtherDevices {
             func value(_ key: String) -> Any? { IORegistryEntryCreateCFProperty(device, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
             guard (value("Transport") as? String)?.hasPrefix("Bluetooth") == true else { continue }
             if value("VendorID") as? Int == Pads.vendorID, value("ProductID") as? Int == Pads.productID { continue }
+            if let address = value("SerialNumber") as? String, counted.contains(KnownPad.bare(address)) { continue }
             out.append(value("Product") as? String ?? "a device")
         }
         return out

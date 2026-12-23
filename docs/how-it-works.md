@@ -43,7 +43,7 @@ That switch is remembered by the app's code signature, so `build.sh` signs with 
 
 The pads themselves come from a small JSON registry, so a third pad is one line and no rebuild: [`pads-registry.md`](pads-registry.md).
 
-Some buttons do not repair anything themselves, and their rows are red. They open the one place where the person has to finish: Bluetooth settings when no pad is paired, the app's own Settings for a pad that is not in the list, the Bluetooth privacy list when the app has been denied Bluetooth, Steam's download page when Steam is missing, the game's Steam page when the game is missing. Two states are shown green with a note rather than as breakage: two pads connected at once (the game takes the first), and the game started outside Steam (it plays, but cloud saves want Steam).
+Some buttons do not repair anything themselves, and their rows are red, or yellow for a game that is not up. They open the one place where the person has to finish: Bluetooth settings when no pad is paired, the app's own Settings for a pad that is not in the list, the Bluetooth privacy list when the app has been denied Bluetooth, Steam's download page when Steam is missing, the game's Steam page when the game is missing. Two states are shown green with a note rather than as breakage: two pads connected at once (the game takes the first), and the game started outside Steam (it plays, but cloud saves want Steam).
 
 ## Probes run with a deadline
 

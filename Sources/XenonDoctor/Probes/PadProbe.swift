@@ -180,7 +180,10 @@ struct PadProbe: Probe {
         }
         let list = pairedKnownPads(), paired = list ?? []
         PadProbe.remember(paired)
-        if paired.isEmpty { return PadProbe.nonePaired(listed: list != nil) }
+        if paired.isEmpty {
+            if list != nil, let other = PadProbe.strangers()?.first { return PadProbe.unlisted(other) }
+            return PadProbe.nonePaired(listed: list != nil)
+        }
         let marks = paired.map { $0.pad.mark }.joined(separator: " and ")
         return LinkState(.pad, ok: false, detail: "\(marks) paired, not connected",
                          repair: .reconnectPad,
@@ -188,6 +191,12 @@ struct PadProbe: Probe {
                          brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief,
                          second: ReconnectPad.heldBack ? .init(repair: .restartBluetooth, note: OtherDevices.cost(OtherDevices.connected())) : nil,
                          step: "press PS on \(paired.count == 1 ? marks : "a pad")")
+    }
+
+    /// The row when the only controller paired is one the list does not have.
+    static func unlisted(_ s: Stranger) -> LinkState {
+        LinkState(.pad, ok: false, detail: "\(s.name) paired, not in the list", repair: .addPad,
+                  hint: "If it is a Stratos Xenon, give it a mark in Settings. If not, pair one: " + pairingHint, brief: "Not in the list; give it a mark")
     }
 
     /// The row when no pad of the list is paired. Without a list from macOS that is not

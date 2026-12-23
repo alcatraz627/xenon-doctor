@@ -196,6 +196,8 @@ struct LinkState: Equatable {
     var severity: Severity {
         if ok { return .fine }
         if unread { return .unknown }
+        // Nothing waits on a game that is not up: it is something to set up, never an alarm.
+        if link.isGame, !inPlay, repair != nil { return .fixable }
         return repair.map { !$0.goesThere } == true ? .fixable : .needsYou
     }
 
@@ -235,8 +237,12 @@ struct ChainSnapshot {
     let takenAt: Date
 
     var allOK: Bool { links.allSatisfy { $0.ok } }
-    var worst: LinkState? { links.max { $0.severity < $1.severity }.flatMap { $0.ok ? nil : $0 } }
-    var severity: Severity { links.map { $0.severity }.max() ?? .fine }
+    /// What to see to first: the worst of the links in use, and only when those are fine
+    /// something about a game that is not up. So every surface leads with the same thing.
+    var worst: LinkState? {
+        [links.filter { !$0.link.isGame || $0.inPlay }, links].lazy.compactMap { part in part.max { $0.severity < $1.severity }.flatMap { $0.ok ? nil : $0 } }.first
+    }
+    var severity: Severity { worst?.severity ?? .fine }
 
     /// The line under the app's name: the next step, or that there is none.
     var headline: String { worst?.next ?? "all fine" }

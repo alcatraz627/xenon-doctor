@@ -15,7 +15,8 @@ with its zip, which the app's update row installs.
 
 ### Changed
 - Under the app's name is the next step, such as "press PS on SQUARE", in place of "one click to fix".
-- What only you can finish, such as installing a game, is red. Yellow is what a button fixes.
+- What only you can finish, such as pairing a pad, is red. Yellow is what a button fixes, or a
+  game to set up before you play it.
 - The Factorio map stays put while its list scrolls. The map and the guide follow the text size.
 - Shortcuts are written ⌘O and ⌃Tab, and each is one key to press in Settings, Keyboard.
   A digit from 1 to 6 always picks a tab.

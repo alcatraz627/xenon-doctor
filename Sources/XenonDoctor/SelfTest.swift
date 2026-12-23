@@ -247,6 +247,10 @@ enum SelfTest {
         // The headline is the next step, and only a fix that finishes here is yellow.
         check("next: a pad that is off", Chain.demoFixable.headline == "press PS on SQUARE" && Chain.demoFixable.severity == .fixable)
         check("next: a fix elsewhere needs you", LinkState(.steam, ok: false, detail: "not installed", repair: .installSteam).severity == .needsYou)
+        let absent = LinkState(.game, ok: false, detail: "not installed", repair: .installGame)
+        let bare = ChainSnapshot(links: [Chain.demoFixable.state(.pad)!, absent], takenAt: Date())
+        check("next: a game nobody plays waits behind the pad", bare.headline == "press PS on SQUARE" && bare.headline == bare.menuBar.headline && absent.severity == .fixable)
+        check("next: then it is next", ChainSnapshot(links: [absent], takenAt: Date()).headline == "install Stardew Valley")
         check("next: no list is not no pad", PadProbe.nonePaired(listed: false).detail != PadProbe.nonePaired(listed: true).detail)
         let tab = StatusModel()
         tab.shown.rows = Dictionary(uniqueKeysWithValues: Chain.demoPlaying.links.map { ($0.link, $0) })

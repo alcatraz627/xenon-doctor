@@ -43,6 +43,8 @@ final class MapPane: NSView {
     var game: Game { Game.all[max(0, picker.selectedSegment)] }
 
     @objc private func pick() {
+        picker.font = .systemFont(ofSize: Prefs.shared.size(13))
+        picker.controlSize = Prefs.shared.textSize.text() > 1.2 ? .large : .regular
         map.actions = KeyMaps.actions(for: game)
         map.point(at: [])
         cells.forEach { $0.removeFromSuperview() }
@@ -64,29 +66,26 @@ final class MapPane: NSView {
         super.layout()
         // The scroller stands in the margin, clear of the words.
         let side: CGFloat = 20, wide = max(bounds.width - 2 * side, 1), gutter: CGFloat = 16
-        picker.font = .systemFont(ofSize: Prefs.shared.size(13))
-        picker.controlSize = Prefs.shared.textSize.text() > 1.2 ? .large : .regular
         let bar = picker.intrinsicContentSize.height
         picker.frame = NSRect(x: side, y: bounds.maxY - 12 - bar, width: wide, height: bar)
         let room = max(bounds.height - 12 - bar - 10, 1)
         (scroll.isHidden, edge.isHidden) = (cells.isEmpty, true)
+        let fits = cells.isEmpty || room >= map.least + Self.peek, home = fits ? self : list
+        if map.superview !== home { home.addSubview(map) }
         guard !cells.isEmpty else {
-            addSubview(map)
             map.frame = NSRect(x: side, y: 14, width: wide, height: max(room - 14, 1))
             return
         }
-        if room >= map.least + Self.peek {
+        if fits {
             // The pad takes the upper part, and whatever the list leaves over.
             let long = placeCells(wide, from: 6)
             let tall = max(map.least, room * 0.6, room - long)
-            addSubview(map)
             map.frame = NSRect(x: side, y: room - tall, width: wide, height: tall)
             scroll.frame = NSRect(x: side, y: 0, width: wide + gutter, height: room - tall)
             edge.isHidden = false
             edge.frame = NSRect(x: side, y: room - tall, width: wide, height: 1)
         } else {
             // Too low a window for both: the two scroll together, so nothing is squeezed.
-            list.addSubview(map)
             map.frame = NSRect(x: 0, y: 0, width: wide, height: map.least)
             _ = placeCells(wide, from: map.least + 6)
             scroll.frame = NSRect(x: side, y: 0, width: wide + gutter, height: room)
