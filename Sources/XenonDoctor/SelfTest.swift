@@ -287,6 +287,12 @@ enum SelfTest {
         check("update: beta takes the newest pre-release", Updater.newest(inList: list)?.tag == "v0.6.0-beta")
         check("update: an empty list has none", Updater.newest(inList: "[]".data(using: .utf8)!) == nil)
 
+        // One copy only, whether it runs from the app or from the build folder.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("xenon-self-test-\(getpid())")
+        check("one copy: claimed", Xenon.onlyCopy(in: folder))
+        check("one copy: the app's own lock", FileManager.default.fileExists(atPath: folder.appendingPathComponent("dev.xenondoctor.menubar.lock").path))
+        try? FileManager.default.removeItem(at: folder)
+
         // Shortcuts: one letter or digit, not a standard key, not taken by another action.
         let keys = Dictionary(uniqueKeysWithValues: Prefs.Action.allCases.map { ($0, $0.defaultKey) })
         check("keys: a free letter is fine", Prefs.refusal(for: "b", action: .open, current: keys) == nil)

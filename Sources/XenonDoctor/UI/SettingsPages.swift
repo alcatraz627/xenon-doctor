@@ -26,6 +26,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 }
 
 enum Xenon {
+    /// The app's name to macOS. A copy run from the build folder has no bundle to read it from.
+    static let id = "dev.xenondoctor.menubar"
+
+    /// True when no other copy runs, from the app or from the build folder.
+    static func onlyCopy(in folder: URL) -> Bool { SingleInstance.claim(in: folder, id: id) }
+
     static let facts = SettingsKit.Facts(
         name: "Xenon Doctor", line: "Two pads, four games, one click to fix",
         version: Updater.currentVersion, repo: URL(string: "https://github.com/\(Updater.repo)")!,
@@ -110,7 +116,7 @@ struct LivePads: View {
     static func on(_ snap: ChainSnapshot?, _ pad: KnownPad) -> PadOn? {
         snap?.state(.pad)?.pads.first { $0.mark == pad.mark }
     }
-    /// "SQUARE connected, battery 85%" as 0.85, or nil when no pad says.
+    /// The charge of the pad that will run out first, 0 to 1, or nil when no pad says.
     static func battery(_ snap: ChainSnapshot?) -> Double? {
         snap?.state(.pad)?.pads.compactMap { $0.charge?.percent }.min().map { Double($0) / 100 }
     }

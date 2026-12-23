@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let which = openOnLaunch { statusItem?.open(which) }
         if let size = frameOnLaunch { statusItem?.resizeWindow(to: size) }
         // A second copy, launched from Finder or Spotlight, asks this one to show itself.
-        SingleInstance.whenAsked { [weak self] in self?.statusItem?.open("status") }
+        SingleInstance.whenAsked(id: Xenon.id) { [weak self] in self?.statusItem?.open("status") }
     }
 
     @objc func openSettings() { statusItem?.openSettings() }

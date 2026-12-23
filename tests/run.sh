@@ -23,6 +23,9 @@ test -x "${BIN}" || { echo "build first: ./build.sh"; exit 2; }
 
 echo "-- self-test"
 if "${BIN}" --self-test; then ok "self-test"; else fail "self-test"; fi
+# The same program outside its app, as the build folder has it, must still be the same app.
+BARE=".build/release/XenonDoctor"
+if "${BARE}" --self-test; then ok "self-test outside the app"; else fail "self-test outside the app"; fi
 
 echo "-- snapshots"
 SNAP="${TMPDIR:-/tmp}/xenon-snapshots"

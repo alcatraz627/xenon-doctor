@@ -168,7 +168,7 @@ default:
     app.setActivationPolicy(.accessory)
     // One copy only. A second launch asks the first to show its window, then leaves.
     // Two would each drive the pad, Steam's settings and the key mapper.
-    guard SingleInstance.claim(in: URL.applicationSupportDirectory.appendingPathComponent("XenonDoctor")) else {
+    guard Xenon.onlyCopy(in: URL.applicationSupportDirectory.appendingPathComponent("XenonDoctor")) else {
         print("Xenon Doctor is already running; showing its window.")
         exit(0)
     }
