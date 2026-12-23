@@ -3,7 +3,7 @@
 Reader: an agent about to change this repo. The folder is `controlelr`; the app
 and the GitHub repo are `xenon-doctor`.
 
-Xenon Doctor keeps two Stratos Xenon gamepads working with Steam and four games
+Xenon Doctor keeps two Stratos Xenon gamepads working with Steam and three games
 on the gaming Mac. It runs there, not on this machine, and reaches it through
 its own self-update from GitHub releases.
 
@@ -13,7 +13,8 @@ its own self-update from GitHub releases.
 |---|---|---|
 | Chain | `Sources/XenonDoctor/` (probes, classifier) | Reads Bluetooth, the pad, Steam and each game's input path |
 | Repairs | `Sources/XenonDoctor/Repairs/` | One fix per yellow row; every fix re-reads the whole chain |
-| UI | `Sources/XenonDoctor/UI/` | The panel and hover card (`Panel.swift`), the Status tab's chain (`StatusPane.swift`), the pad's outline for both drawings (`PadShape.swift`), shared motion, battery and buttons (`Flair.swift`), the one window (`DoctorWindow.swift`: six tabs, Settings and About among them), the Settings pages (`SettingsPages.swift`, `Prefs.swift`), app menu, `--snapshot`, `--measure` |
+| Flags | `Sources/XenonDoctor/Flags.swift` | Every flag and how many words follow it. One that is not here is refused, so add a new one here first |
+| UI | `Sources/XenonDoctor/UI/` | The panel and hover card (`Panel.swift`), the Status tab's chain (`StatusPane.swift`), the pad's outline for both drawings (`PadShape.swift`), shared motion, battery and buttons (`Flair.swift`), the one window (`DoctorWindow.swift`: six tabs, Settings and About among them), the Settings pages (`SettingsPages.swift`, `PadsSection.swift`, `Prefs.swift`), app menu, `--snapshot`, `--measure` |
 | Widget | `Widget/`, `Model/PadState.swift`, `UI/DesktopWidget.swift`, `Vendor/ClaudeMacWidget` | The desktop widget. The app writes what it shows; its button only asks for another check. Built in release only, signed before the app and never with `--deep` |
 | Update | `Sources/XenonDoctor/Updater.swift` | Downloads the latest release zip and swaps the app in place |
 | Pads | `Resources/pads.json` | The two pads by pencil mark and Bluetooth address |
@@ -78,6 +79,8 @@ steps.
 
 ## Constraints
 
+- No repair drops another Bluetooth device unasked: `ReconnectPad` restarts the radio only when nothing else is on it.
+- A read that got no answer is `unread`: grey, never fine, and nothing past it is lit.
 - Built for one household and one pad model, on purpose.
 - Steam Input stays off for these games: letting Steam handle the pads caused
   the keyboard mapping and the freeze.

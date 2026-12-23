@@ -6,7 +6,7 @@ The app is for one pad model, and it knows each pad of that model by the pencil 
 
 Read in this order, first match wins:
 
-1. `~/Library/Application Support/XenonDoctor/pads.json`, the household's copy. `--add-pad` and `--remove-pad` write this file.
+1. `~/Library/Application Support/XenonDoctor/pads.json`, the household's copy. Settings, General and the flags `--add-pad` and `--remove-pad` write this file. A running app sees a change on its next read.
 2. `pads.json` inside the app bundle, the copy shipped with the release.
 3. The list built into the binary, which matches the shipped file.
 
@@ -26,7 +26,11 @@ An app update replaces the bundle and leaves the Application Support copy alone,
 }
 ```
 
-`vendorID` and `productID` name the model: they drive the Steam ignore list (`0x054c/0x09cc`) and the battery listener's device match. `mark` is what the rows call the pad. `mac` is compared on bare hex, so either `D0:27:96:F5:49:AD` or `d0-27-96-f5-49-ad` matches. `note` is shown in the guide.
+`vendorID` and `productID` name the model: they drive the Steam ignore list (`0x054c/0x09cc`) and the battery listener's device match. `mark` is what the rows call the pad. `mac` is compared on bare hex, so either `D0:27:96:F5:49:AD` or `d0-27-96-f5-49-ad` matches. `note` is shown in Settings and the guide.
+
+## In the app
+
+Settings, General, Controllers. A gamepad this Mac has paired and the list lacks is offered by name with a field for its mark: one word, up to 12 letters or digits. The bin beside a pad takes it off the list after a question; the Mac keeps it paired.
 
 ## From a terminal
 

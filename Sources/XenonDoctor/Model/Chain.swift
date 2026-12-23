@@ -359,11 +359,11 @@ struct Chain {
         case .radio:
             return LinkState(.radio, ok: false, detail: "not answering",
                              hint: "macOS's Bluetooth service is not replying. Turn Bluetooth off and on from the menu bar; if that does not help, restart the Mac.",
-                             brief: "Turn Bluetooth off and on from the menu bar", step: "turn Bluetooth off and on")
+                             brief: "Turn Bluetooth off and on from the menu bar", step: "restart Bluetooth")
         case .pad:
             return LinkState(.pad, ok: false, detail: "not answering",
                              hint: "The Bluetooth device list is not replying. Turn Bluetooth off and on from the menu bar.",
-                             brief: "Turn Bluetooth off and on from the menu bar", step: "turn Bluetooth off and on")
+                             brief: "Turn Bluetooth off and on from the menu bar", step: "restart Bluetooth")
         default:
             return LinkState(link, ok: false, detail: "not answering", hint: "The check is taking too long; it retries on its own.", brief: "Retrying", unread: true)
         }

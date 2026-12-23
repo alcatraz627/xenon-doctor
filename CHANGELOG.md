@@ -3,6 +3,36 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## Unreleased
+
+### Added
+- Add and remove a controller in Settings, General. One the Mac has paired is offered by name;
+  give it a mark. Each pad shows its charge there.
+- The guide opens on what goes wrong: won't connect, connects then drops, wrong pad, game
+  ignores the pad. A button goes to each remedy.
+- With no pad on, the tester has the button that mends it. With two on, pick which to test.
+- Words under the panel's icons. Map opens on the game you are playing.
+
+### Changed
+- Under the app's name is the next step, such as "press PS on SQUARE", in place of "one click to fix".
+- What only you can finish, such as installing a game, is red. Yellow is what a button fixes.
+- The Factorio map stays put while its list scrolls. The map and the guide follow the text size.
+- Shortcuts are written ⌘O and ⌃Tab, and each is one key to press in Settings, Keyboard.
+  A digit from 1 to 6 always picks a tab.
+
+### Fixed
+- Reconnect no longer takes your mouse, keyboard or headphones off Bluetooth. If anything else is
+  connected, Restart Bluetooth is a button of its own that says what it drops.
+- A check that got no answer is grey and says when it was last read. It used to stay green.
+- The tester calls a stick adrift only after you let go of it, and a trigger short only after
+  three pulls. Another pad starts with nothing ticked.
+- The tester says whether Steam Input is off from the last check, and how the game you are playing
+  gets the pad.
+- Green on a game means the pad reaches it. Idle games are grey.
+- "Up to date" only after GitHub has answered. A change of channel checks again at once.
+- Faint words are readable, unassigned controls on the map too.
+- A flag the app does not know prints the list and starts nothing.
+
 ## 0.8.1 (2026-12-23)
 
 ### Fixed

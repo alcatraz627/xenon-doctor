@@ -37,6 +37,10 @@ enum Snapshot {
         var failed: [String] = []
         for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             NSApp.appearance = NSAppearance(named: look)
+            func put(_ title: String, _ view: NSView) {
+                let file = dir.appendingPathComponent("\(title)-\(name).png")
+                if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+            }
             for st in states {
                 let stateName = st.name
                 let model = XenonModel()
@@ -51,24 +55,30 @@ enum Snapshot {
                     ("hover", host(HoverCard(model: model))),
                     ("status", DoctorWindow.view(model: model, place: "status")),
                 ]
-                for (surface, view) in jobs {
-                    let file = dir.appendingPathComponent("\(surface)-\(stateName)-\(name).png")
-                    if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
-                }
+                for (surface, view) in jobs { put("\(surface)-\(stateName)", view) }
             }
-            for (name, view) in lit() + tabs() {
-                let file = dir.appendingPathComponent("\(name)-\(look == .aqua ? "light" : "dark").png")
-                if write(view(), to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
-            }
+            for (title, view) in lit() + tabs() { put(title, view()) }
             let model = XenonModel()
             model.update = .upToDate
             model.lastUpdateCheck = Date().addingTimeInterval(-7200)
             model.snapshot = Chain.demoPlaying
             for page in DoctorWindow.pages + DoctorWindow.settings where page.id != "status" {
-                let view = DoctorWindow.view(model: model, place: page.id)
-                let file = dir.appendingPathComponent("window-\(page.id)-\(name).png")
-                if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+                put("window-\(page.id)", DoctorWindow.view(model: model, place: page.id))
             }
+            // What Settings says to a mark or a key it cannot take, and with nothing to add.
+            let list = PadList.shared, was = list.found, page = NSSize(width: 720, height: 520)
+            if case .some(let new) = was {
+                list.marks[new[0].mac] = "SQUARE"
+                list.add(new[0])   // refused before anything is written
+            }
+            put("settings-mark-refused", ground(host(GeneralPage(model: model), size: page), page, keep: nil))
+            let taken = Prefs.refusal(for: "t", action: .open, current: Prefs.shared.keys)
+            put("settings-key-refused", ground(host(KeyboardPage(refused: taken.map { (.open, $0) }), size: page), page, keep: nil))
+            list.found = .none
+            put("settings-nothing-new", ground(host(GeneralPage(model: model), size: page), page, keep: nil))
+            list.found = was
+            list.marks = [:]
+            list.forget()
             // Every surface again at the two ends of the text size, where words run out of room.
             for size in [SettingsKit.Size.smallest, .largest] {
                 Prefs.shared.textSize = size
@@ -76,12 +86,8 @@ enum Snapshot {
                 (low.snapshot, low.update, low.lastUpdateCheck) = (Chain.demoHeldBack, .upToDate, Date().addingTimeInterval(-7200))
                 let views: [(String, NSView)] = [("panel", host(PanelView(model: low))), ("hover", host(HoverCard(model: low)))]
                     + (DoctorWindow.pages + DoctorWindow.settings).map { ($0.id, DoctorWindow.view(model: low, place: $0.id)) }
-                for (surface, view) in views {
-                    let file = dir.appendingPathComponent("\(size.rawValue)-\(surface)-\(name).png")
-                    if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
-                }
-                let file = dir.appendingPathComponent("\(size.rawValue)-map-factorio-\(name).png")
-                if write(tabs().first { $0.0 == "map-factorio" }!.1(), to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+                for (surface, view) in views { put("\(size.rawValue)-\(surface)", view) }
+                put("\(size.rawValue)-map-factorio", tabs().first { $0.0 == "map-factorio" }!.1())
             }
             Prefs.shared.textSize = .medium
         }

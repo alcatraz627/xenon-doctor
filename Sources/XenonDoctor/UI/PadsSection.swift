@@ -40,6 +40,8 @@ final class PadList: ObservableObject {
         if problem == nil { marks[s.mac] = nil }
     }
 
+    func forget() { problem = nil }
+
     func remove(_ pad: KnownPad) { change(pad.mac) { try Pads.remove(mark: pad.mark) } }
 
     private func change(_ mac: String, _ work: () throws -> Void) {

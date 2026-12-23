@@ -46,6 +46,69 @@
    "suite": "checks"
   },
   {
+   "name": "reconnecting a pad never drops the mouse",
+   "file": "Sources/XenonDoctor/Repairs/Repairs.swift",
+   "find": "guard others()?.isEmpty == true else",
+   "replace": "guard others()?.isEmpty != nil || true else",
+   "suite": "checks"
+  },
+  {
+   "name": "a check with no answer is not fine",
+   "file": "Sources/XenonDoctor/Model/Chain.swift",
+   "find": "LinkState(s.link, ok: false, detail: Charge",
+   "replace": "LinkState(s.link, ok: s.ok, detail: Charge",
+   "suite": "checks"
+  },
+  {
+   "name": "a stick held out is not adrift",
+   "file": "Sources/XenonDoctor/UI/TesterWindow.swift",
+   "find": "guard far > 0.9, out < 0.5 else",
+   "replace": "guard out >= 0 else",
+   "suite": "checks"
+  },
+  {
+   "name": "another pad starts with nothing ticked",
+   "file": "Sources/XenonDoctor/UI/TesterWindow.swift",
+   "find": "        pad = id\n        reset()",
+   "replace": "        pad = id",
+   "suite": "checks"
+  },
+  {
+   "name": "Steam Input is called off only when it was read so",
+   "file": "Sources/XenonDoctor/UI/TesterPane.swift",
+   "find": "$0.ok ? \"Steam Input off for the games\"",
+   "replace": "true ? \"Steam Input off for the games\"",
+   "suite": "checks"
+  },
+  {
+   "name": "a failed check is not up to date",
+   "file": "Sources/XenonDoctor/Updater.swift",
+   "find": "            var kept: Data?\n",
+   "replace": "            var kept = try? JSONEncoder().encode(Answer(at: Date(), channel: channel.rawValue, newest: Release(tag: \"v0\", version: \"0\", zipURL: req.url!)))\n",
+   "suite": "checks"
+  },
+  {
+   "name": "a late answer for the old channel is dropped",
+   "file": "Sources/XenonDoctor/Updater.swift",
+   "find": "guard let self, self.asked == mine else",
+   "replace": "guard let self else",
+   "suite": "checks"
+  },
+  {
+   "name": "a game past a break is not lit",
+   "file": "Sources/XenonDoctor/UI/StatusPane.swift",
+   "find": "var through: Bool { Link.shared.allSatisfy { shown.rows[$0]?.ok == true } }",
+   "replace": "var through: Bool { true }",
+   "suite": "checks"
+  },
+  {
+   "name": "a flag nobody knows starts nothing",
+   "file": "Sources/XenonDoctor/Flags.swift",
+   "find": "else { return a }",
+   "replace": "else { continue }",
+   "suite": "checks"
+  },
+  {
    "name": "Cmd-Q can never be taken for something else",
    "file": "Sources/XenonDoctor/UI/Prefs.swift",
    "find": "if reservedKeys.contains(k) {",

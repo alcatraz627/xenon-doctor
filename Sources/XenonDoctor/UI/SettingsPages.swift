@@ -266,6 +266,7 @@ struct UpdatesPage: View {
 struct KeyboardPage: View {
     @ObservedObject var prefs = Prefs.shared
     @State private var refused: (action: Prefs.Action, why: String)?
+    init(refused: (Prefs.Action, String)? = nil) { _refused = State(initialValue: refused) }
 
     private let fixed: [(String, String)] = [
         ("⌘,", "Settings"),
