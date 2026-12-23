@@ -208,6 +208,26 @@ enum SelfTest {
         check("charge: too much", Charge(percent: 140, charging: false).percent == 100)
         check("charge: none", Charge(detail: "SQUARE paired, not connected") == nil && Charge(detail: "battery %") == nil && Charge(detail: "") == nil)
         check("charge: words left", Charge.without("SQUARE connected, battery 85%") == "SQUARE connected" && Charge.without("on") == "on")
+        let old = Chain.stale(LinkState(.pad, ok: true, detail: "SQUARE connected, battery 85%")).detail
+        check("charge: an old reading says so and shows no figure", Charge.without(old) == "SQUARE connected (last reading)" && Charge(detail: old) == nil)
+
+        // The pads on the widget: each with its own charge, on even while macOS has not
+        // recognised it, off once it has gone.
+        Pads.standIn()
+        let madeUp = Pads.known
+        func shown(_ row: LinkState) -> [PadState.Pad] {
+            MainActor.assumeIsolated { DesktopWidget.state(of: ChainSnapshot(links: [row], takenAt: Date())).pads }
+        }
+        for (pad, percent) in zip(madeUp, [85, 15]) { PadBattery.shared.rehearse(PadBattery.State(), pad: pad, charge: percent) }
+        let both = PadProbe.row(madeUp, [])
+        check("pads: each its own charge", !both.ok && shown(both) == [.init(mark: "SQUARE", on: true, battery: 0.85), .init(mark: "CIRCLE", on: true, battery: 0.15)])
+        check("pads: the banner follows the lower", LivePads.battery(ChainSnapshot(links: [both], takenAt: Date())) == 0.15)
+        PadBattery.shared.rehearse(nil, pad: madeUp[0])
+        check("pads: one gone during a slow read", shown(Chain.stale(both)).map(\.on) == [false, true])
+        PadBattery.shared.rehearse(nil, pad: madeUp[1])
+        check("pads: a charging pad has a figure", shown(LinkState(.pad, ok: true, detail: "", pads: [PadOn(mark: "CIRCLE", charge: Charge(percent: 70, charging: true))])).map(\.battery) == [nil, 0.7])
+        check("pads: made up, not the household's", !madeUp.contains { p in PadRegistry.builtIn.pads.contains { $0.mac == p.mac || $0.note == p.note } })
+        Pads.reload()
 
         // The chain lights from the radio to what the pointer is over, and no further.
         let chain = StatusModel()

@@ -26,8 +26,8 @@ final class DesktopWidget {
             word: snap.playing ? "Playing" : word.prefix(1).uppercased() + word.dropFirst(), level: snap.severity.rawValue, playing: snap.playing,
             trouble: worst.map { "\($0.link.title): \($0.detail)" },
             pads: Pads.known.map { p in
-                let on = LivePads.connected(snap, p)
-                return .init(mark: p.mark, on: on, battery: on ? LivePads.battery(snap) : nil)
+                let on = LivePads.on(snap, p)
+                return .init(mark: p.mark, on: on != nil, battery: on?.charge.map { Double($0.percent) / 100 })
             },
             rows: Link.allCases.map { l in
                 let s = snap.state(l)

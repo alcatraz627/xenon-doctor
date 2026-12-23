@@ -115,6 +115,12 @@ enum RepairKind: String, CaseIterable {
     }
 }
 
+/// A pad that is on, and its charge once it has said.
+struct PadOn: Equatable {
+    let mark: String
+    var charge: Charge?
+}
+
 /// What one link looks like right now: fine, or broken with the one button that fixes it.
 /// `hint` is the full sentence for a person, shown in the window. `brief` is its one-line
 /// form for the menu; when a probe gives none, the menu shows the hint's first clause.
@@ -131,8 +137,11 @@ struct LinkState: Equatable {
     /// A game row for a game that is up, or that Steam still thinks is up. Only such a
     /// game gets a say in the menu bar.
     let inPlay: Bool
+    /// The pads that are on, even while something else about them is wrong. Only the
+    /// controller row has any.
+    let pads: [PadOn]
 
-    init(_ link: Link, ok: Bool, detail: String, repair: RepairKind? = nil, hint: String? = nil, brief: String? = nil, idle: Bool = false, inPlay: Bool = false) {
+    init(_ link: Link, ok: Bool, detail: String, repair: RepairKind? = nil, hint: String? = nil, brief: String? = nil, idle: Bool = false, inPlay: Bool = false, pads: [PadOn] = []) {
         self.link = link
         self.ok = ok
         self.detail = detail
@@ -141,6 +150,7 @@ struct LinkState: Equatable {
         self.brief = brief
         self.idle = idle
         self.inPlay = inPlay
+        self.pads = pads
     }
 
     var severity: Severity {
@@ -306,9 +316,12 @@ struct Chain {
         }
     }
 
-    /// A previous answer carried forward while the current read is still running.
+    /// A previous answer carried forward while the current read is still running. A pad
+    /// may have gone since: its old charge is dropped, and which pads are on is asked again,
+    /// because that answer never waits for Bluetooth.
     static func stale(_ s: LinkState) -> LinkState {
-        LinkState(s.link, ok: s.ok, detail: s.detail + " (last reading)", repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: s.inPlay)
+        LinkState(s.link, ok: s.ok, detail: Charge.without(s.detail) + " (last reading)", repair: s.repair, hint: s.hint, brief: s.brief, idle: s.idle, inPlay: s.inPlay,
+                  pads: s.link == .pad ? PadProbe.on(PadBattery.shared.attachedPads()) : [])
     }
 
     /// Screenshot fixtures: one row the app can fix, and one only a person can.
@@ -339,7 +352,7 @@ struct Chain {
     /// A pad nearly flat, and a game with something to set up.
     static let demoLow = ChainSnapshot(links: [
         LinkState(.radio, ok: true, detail: "on"),
-        LinkState(.pad, ok: true, detail: "CIRCLE connected, battery 15%"),
+        LinkState(.pad, ok: true, detail: "CIRCLE connected, battery 15%", pads: [PadOn(mark: "CIRCLE", charge: Charge(percent: 15, charging: false))]),
         LinkState(.steam, ok: true, detail: "not running (starts with the game)", idle: true),
         LinkState(.game, ok: true, detail: "not running", idle: true),
         LinkState(.factorio, ok: false, detail: "set to keyboard and mouse input", repair: .enableFactorioPad,
@@ -353,7 +366,7 @@ struct Chain {
     /// A screenshot aid: the all-green, game-running picture without launching a game.
     static let demoPlaying = ChainSnapshot(links: [
         LinkState(.radio, ok: true, detail: "on"),
-        LinkState(.pad, ok: true, detail: "SQUARE connected, battery 85%"),
+        LinkState(.pad, ok: true, detail: "SQUARE connected, battery 85%", pads: [PadOn(mark: "SQUARE", charge: Charge(percent: 85, charging: false))]),
         LinkState(.steam, ok: true, detail: "running, Steam Input off for the games"),
         LinkState(.game, ok: true, detail: "running", inPlay: true),
         LinkState(.factorio, ok: true, detail: "not running", idle: true),

@@ -106,14 +106,13 @@ struct WindowPage: View {
 struct LivePads: View {
     @ObservedObject var model: XenonModel
 
-    static func connected(_ snap: ChainSnapshot?, _ pad: KnownPad) -> Bool {
-        guard let s = snap?.state(.pad), s.ok else { return false }
-        return s.detail.contains(pad.mark)
+    /// The pad as it is now, or nil when it is off.
+    static func on(_ snap: ChainSnapshot?, _ pad: KnownPad) -> PadOn? {
+        snap?.state(.pad)?.pads.first { $0.mark == pad.mark }
     }
     /// "SQUARE connected, battery 85%" as 0.85, or nil when no pad says.
     static func battery(_ snap: ChainSnapshot?) -> Double? {
-        guard let s = snap?.state(.pad), s.ok, let r = s.detail.range(of: "battery ") else { return nil }
-        return Double(s.detail[r.upperBound...].prefix { $0.isNumber }).map { $0 / 100 }
+        snap?.state(.pad)?.pads.compactMap { $0.charge?.percent }.min().map { Double($0) / 100 }
     }
 
     var body: some View {
@@ -123,7 +122,7 @@ struct LivePads: View {
                 .overlay(alignment: .bottom) {
                     HStack(spacing: d * 0.35) {
                         ForEach(Pads.known, id: \.mac) { pad in
-                            Circle().fill(Self.connected(model.snapshot, pad) ? Color.green : Color(white: 0.45))
+                            Circle().fill(Self.on(model.snapshot, pad) != nil ? Color.green : Color(white: 0.45))
                                 .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: d * 0.12))
                                 .frame(width: d, height: d)
                         }

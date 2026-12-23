@@ -65,15 +65,16 @@ struct PadProbe: Probe {
         c.productCategory.contains("DualShock") || c.extendedGamepad is GCDualShockGamepad
     }
 
-    /// "battery 70%" or "charging 70%", from the pad's own report first, GameController second.
-    static func batteryText(for pad: KnownPad, controller: GCController?) -> String? {
-        if let r = PadBattery.shared.reading(forMAC: pad.mac) {
-            return r.charging ? "charging \(r.percent)%" : "battery \(r.percent)%"
+    /// The pads that are on, each with its charge from its own report. `controller` answers for a
+    /// pad that has not said, and only when there is one: macOS does not say which pad it is.
+    static func on(_ pads: [KnownPad], controller: GCController? = nil) -> [PadOn] {
+        pads.map { pad in
+            if let r = PadBattery.shared.reading(forMAC: pad.mac) {
+                return PadOn(mark: pad.mark, charge: Charge(percent: r.percent, charging: r.charging))
+            }
+            guard pads.count == 1, let level = controller?.battery?.batteryLevel, level > 0 else { return PadOn(mark: pad.mark) }
+            return PadOn(mark: pad.mark, charge: Charge(percent: Int(level * 100), charging: false))
         }
-        if let level = controller?.battery?.batteryLevel, level > 0 {
-            return "battery \(Int(level * 100))%"
-        }
-        return nil
     }
 
     /// When the listeners started. Only the first seconds after it need a wait: once the
@@ -108,38 +109,39 @@ struct PadProbe: Probe {
         return (PadBattery.shared.attachedPads(), PadBattery.shared.anyAttached, GCController.controllers())
     }
 
+    /// The row while at least one known pad is attached.
+    static func row(_ pads: [KnownPad], _ gc: [GCController]) -> LinkState {
+        let dualShocks = gc.filter { PadProbe.isDualShock($0) }
+        let on = PadProbe.on(pads, controller: dualShocks.first)
+        let marks = pads.map { $0.mark }.joined(separator: " and ")
+        PadProbe.remember(pads.map { Seen(pad: $0, connected: true, name: gc.first?.vendorName ?? "", rssi: 127) })
+        if dualShocks.isEmpty, let other = gc.first {
+            let kind = other.productCategory.isEmpty ? "another kind of controller" : "a \(other.productCategory)"
+            return LinkState(.pad, ok: false, detail: "\(marks) connected in the wrong mode, seen as \(kind)",
+                             hint: "Turn the pad off (hold PS for ten seconds), then hold Share and PS together until the light bar blinks fast. That puts it back in PS4 mode.",
+                             brief: "Wrong mode: turn off, then Share + PS", pads: on)
+        }
+        if dualShocks.isEmpty {
+            // The pad's reports reach this app, so Stardew and Undertale are fine; only
+            // Factorio reads through the layer that has not picked the pad up.
+            return LinkState(.pad, ok: false, detail: "\(marks) connected, not recognised yet",
+                             repair: .reconnectPad,
+                             hint: "The pad reaches the Mac (the tester works), but the layer Factorio reads through has not noticed it. Reconnect puts it back; Stardew and Undertale are unaffected.",
+                             brief: "Factorio's layer missed it; Reconnect fixes", pads: on)
+        }
+        var detail = "\(marks) connected"
+        if on.count == 1, let charge = on[0].charge { detail += ", \(charge.words)" }
+        if pads.count > 1 {
+            return LinkState(.pad, ok: true, detail: detail,
+                             hint: "Two pads are on. The game listens to the first one; if the wrong pad is in charge, hold PS on the other for ten seconds to turn it off.",
+                             brief: "Two pads on; the game takes the first", pads: on)
+        }
+        return LinkState(.pad, ok: true, detail: detail, pads: on)
+    }
+
     func read() -> LinkState {
         let now = PadProbe.attachedNow()
-        let dualShocks = now.gc.filter { PadProbe.isDualShock($0) }
-
-        if !now.pads.isEmpty {
-            let marks = now.pads.map { $0.mark }.joined(separator: " and ")
-            PadProbe.remember(now.pads.map { Seen(pad: $0, connected: true, name: now.gc.first?.vendorName ?? "", rssi: 127) })
-            if dualShocks.isEmpty, let other = now.gc.first {
-                let kind = other.productCategory.isEmpty ? "another kind of controller" : "a \(other.productCategory)"
-                return LinkState(.pad, ok: false, detail: "\(marks) connected in the wrong mode, seen as \(kind)",
-                                 hint: "Turn the pad off (hold PS for ten seconds), then hold Share and PS together until the light bar blinks fast. That puts it back in PS4 mode.",
-                                 brief: "Wrong mode: turn off, then Share + PS")
-            }
-            if dualShocks.isEmpty {
-                // The pad's reports reach this app, so Stardew and Undertale are fine; only
-                // Factorio reads through the layer that has not picked the pad up.
-                return LinkState(.pad, ok: false, detail: "\(marks) connected, not recognised yet",
-                                 repair: .reconnectPad,
-                                 hint: "The pad reaches the Mac (the tester works), but the layer Factorio reads through has not noticed it. Reconnect puts it back; Stardew and Undertale are unaffected.",
-                                 brief: "Factorio's layer missed it; Reconnect fixes")
-            }
-            var detail = "\(marks) connected"
-            if now.pads.count == 1, let battery = PadProbe.batteryText(for: now.pads[0], controller: dualShocks.first) {
-                detail += ", \(battery)"
-            }
-            if now.pads.count > 1 {
-                return LinkState(.pad, ok: true, detail: detail,
-                                 hint: "Two pads are on. The game listens to the first one; if the wrong pad is in charge, hold PS on the other for ten seconds to turn it off.",
-                                 brief: "Two pads on; the game takes the first")
-            }
-            return LinkState(.pad, ok: true, detail: detail)
-        }
+        if !now.pads.isEmpty { return PadProbe.row(now.pads, now.gc) }
 
         if now.any || !now.gc.isEmpty {
             // Something with this pad's ids is attached, but it is not in the registry.

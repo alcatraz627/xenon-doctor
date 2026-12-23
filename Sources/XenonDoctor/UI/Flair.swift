@@ -23,6 +23,8 @@ struct Charge: Equatable {
         return nil
     }
 
+    var words: String { "\(charging ? "charging" : "battery") \(percent)%" }
+
     /// The row's words without the figure, for where the figure is drawn beside them.
     static func without(_ detail: String) -> String {
         guard Charge(detail: detail) != nil, let r = detail.range(of: ", battery ") ?? detail.range(of: ", charging ") else { return detail }
