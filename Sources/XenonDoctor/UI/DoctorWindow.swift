@@ -39,7 +39,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     ] + Prefs.Action.allCases.map { .init("key-\($0.rawValue)", $0.title, page: "keyboard", words: "shortcut key panel") }
       + [.init("keys", "Standard shortcuts", page: "keyboard", words: "keys cmd quit close esc")],
         pages: settings, kept: "settings.search")
-    /// What Ctrl-Tab and Cmd with a digit go through, in the order the bar shows them.
+    /// What ⌃Tab and ⌘ with a digit go through, in the order the bar shows them.
     private static var order: [String] { Tab.allCases.map(\.page.id) + ["settings", "about"] }
 
     /// Every way of reaching a tab lands here. The tester and the map poll only while
@@ -65,7 +65,7 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
     /// Called with the repair a Status-tab button asks for; the menu controller runs it.
     var onRepair: ((RepairKind) -> Void)? {
         get { status.onRepair }
-        set { status.onRepair = newValue }
+        set { status.onRepair = newValue; tester.details.onRepair = newValue ?? { _ in } }
     }
     var onCheckNow: (() -> Void)? {
         get { status.onCheckNow }
@@ -82,9 +82,11 @@ final class DoctorWindow: NSObject, NSTabViewDelegate, NSWindowDelegate {
 
     func update(_ snap: ChainSnapshot?, busy: RepairKind?, arrived: [Link: LinkState] = [:], checking: Bool = false) {
         status.update(snap, busy: busy, arrived: arrived, checking: checking)
+        tester.update(snap, busy: busy)
     }
 
     func show(_ tab: Tab) { show(tab.page.id) }
+    func show(_ page: SettingsPage) { show(page.rawValue) }
 
     /// Settings is a tab of the one window, on the page that was open last.
     func showSettings() { show(SettingsKit.settingsPage(in: Self.settings)) }

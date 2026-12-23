@@ -33,7 +33,7 @@ enum Xenon {
     static func onlyCopy(in folder: URL) -> Bool { SingleInstance.claim(in: folder, id: id) }
 
     static let facts = SettingsKit.Facts(
-        name: "Xenon Doctor", line: "Two pads, four games, one click to fix",
+        name: "Xenon Doctor", line: "Keeps your pads working in three games",
         version: Updater.currentVersion, repo: URL(string: "https://github.com/\(Updater.repo)")!,
         places: [.init("App", "app", Bundle.main.bundlePath),
                  .init("Pads", "gamecontroller", Pads.userFile.path),
@@ -48,21 +48,33 @@ struct WindowBar: View {
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: DoctorWindow.pages, settings: DoctorWindow.settings, place: $place.id,
+        SettingsKit.TopBar(Xenon.facts, state: state, tone: tone, tabs: tabs, settings: DoctorWindow.settings, place: $place.id,
                            look: prefs.kitLook, size: $prefs.textSize, search: DoctorWindow.search, icon: { LivePads(model: model) },
-                           back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true) })
+                           back: { PadShapes(battery: LivePads.battery(model.snapshot), playing: model.snapshot?.playing == true, words: words) })
             .environment(\.settingsKitScale, prefs.textSize.text())
     }
 
     /// The state's own colour, as the menu bar icon has it.
     private var tone: Color { model.snapshot.map { Color(nsColor: $0.severity.color) } ?? .secondary }
 
-    /// The worst thing, in a word or two.
+    /// Status wears the same colour, so a chosen tab is never green over a broken chain.
+    private var tabs: [SettingsKit.Page] {
+        DoctorWindow.pages.map { $0.id == "status" ? .init($0.id, $0.title, $0.symbol, tone) : $0 }
+    }
+
+    /// The next step, or the game being played.
     private var state: String {
         guard let s = model.snapshot else { return "Checking" }
-        if s.playing { return ChainSnapshot.playingLine }
-        let word = s.severity.word
-        return word.prefix(1).uppercased() + word.dropFirst()
+        return s.playing ? "Playing \(s.game?.title ?? "")" : s.title
+    }
+
+    /// How far across the banner its icon and words reach, for the shapes to fade behind them.
+    private var words: CGFloat {
+        let k = prefs.textSize.text()
+        func wide(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+            (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size * k, weight: weight)]).width
+        }
+        return 65 * k + max(wide(Xenon.facts.name, 15, .semibold), wide(state, 11.5, .regular) + 12 * k)
     }
 }
 
@@ -79,7 +91,7 @@ struct WindowPage: View {
                 SettingsKit.About(Xenon.facts, icon: { LivePads(model: model) }, back: { Color.clear }) { updater }
             } else {
                 switch SettingsPage(rawValue: place.id) ?? .general {
-                case .general: GeneralPage()
+                case .general: GeneralPage(model: model)
                 case .appearance: AppearancePage(model: model, look: prefs.kitLook, size: $prefs.textSize)
                 case .updates: UpdatesPage(model: model)
                 case .keyboard: KeyboardPage()
@@ -141,6 +153,7 @@ struct LivePads: View {
 }
 
 struct GeneralPage: View {
+    @ObservedObject var model: XenonModel
     @State private var inSwitcher = DockPresence.showsInSwitcher
 
     var body: some View {
@@ -150,7 +163,7 @@ struct GeneralPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Show in Dock and app switcher")
                         Text("While a Xenon Doctor window is open. macOS shows the two together.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                     }
                 }
                 .onChange(of: inSwitcher) { _, on in MainActor.assumeIsolated { DockPresence.showsInSwitcher = on } }
@@ -158,22 +171,7 @@ struct GeneralPage: View {
             } header: {
                 Label("Window", systemImage: "macwindow").foregroundStyle(.gray)
             }
-            Section {
-                ForEach(Pads.registry.pads, id: \.mac) { pad in
-                    LabeledContent {
-                        Text(pad.mac).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pad.mark)
-                            if let n = pad.note { Text(n).font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                }
-                Text("To add or remove a pad, run XenonDoctor --add-pad or --remove-pad in Terminal.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } header: {
-                Label("Controllers", systemImage: "gamecontroller.fill").foregroundStyle(.gray).setting("pads")
-            }
+            PadsSection(model: model)
         }
         .formStyle(.grouped)
     }
@@ -197,7 +195,7 @@ struct AppearancePage: View {
                         .help("System follows the Mac's light or dark setting").setting("theme")
                     LabeledContent { SettingsKit.SizePicker($size) } label: { Label("Text size", systemImage: "textformat.size") }.setting("size")
                     Text("Applies to the panel, the hover card and this window.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                 } header: {
                     Label("Look", systemImage: "paintbrush.fill").foregroundStyle(.blue)
                 }
@@ -260,23 +258,25 @@ struct UpdatesPage: View {
         case .upToDate: return "Up to date"
         case .downloading: return "Downloading"
         case .available(let r): return "\(r.tag) is ready"
-        case .failed(let why): return "Check failed: \(why)"
+        case .failed(let why): return why
         }
     }
 }
 
 struct KeyboardPage: View {
     @ObservedObject var prefs = Prefs.shared
-    @State private var drafts: [Prefs.Action: String] = [:]
-    @State private var problem: String?
+    @State private var refused: (action: Prefs.Action, why: String)?
+    init(refused: (Prefs.Action, String)? = nil) { _refused = State(initialValue: refused) }
 
     private let fixed: [(String, String)] = [
-        ("Cmd-,", "Settings"),
-        ("Cmd-Q", "Quit Xenon Doctor"),
-        ("Cmd-W", "Close the window"),
-        ("Cmd-1 to Cmd-6", "Pick a tab in the window"),
-        ("Ctrl-Tab", "Next tab; with Shift, the one before"),
-        ("Esc", "Close the panel"),
+        ("⌘,", "Settings"),
+        ("⌘F", "Search Settings"),
+        ("⌘Q", "Quit Xenon Doctor"),
+        ("⌘W", "Close the window"),
+        ("⌘1 to ⌘6", "Pick a tab in the window"),
+        ("⌃Tab, ⌃⇧Tab", "Next tab, the one before"),
+        ("⌘+, ⌘−, ⌘0", "Text size"),
+        ("esc", "Close the panel"),
     ]
 
     var body: some View {
@@ -284,32 +284,32 @@ struct KeyboardPage: View {
             Section {
                 ForEach(Prefs.Action.allCases) { a in
                     LabeledContent {
-                        HStack(spacing: 4) {
-                            Text("Cmd-").foregroundStyle(.secondary)
-                            TextField("", text: binding(a))
-                                .frame(width: 34)
-                                .multilineTextAlignment(.center)
-                                .onSubmit { save(a) }
-                                .help("Type one letter or digit")
+                        HStack(spacing: 10) {
+                            // Beside its key, where there is always room, so nothing moves.
+                            if let r = refused, r.action == a { Text(r.why).font(.system(size: prefs.size(11))).foregroundStyle(.red) }
+                            KeyRecorder(key: prefs.key(a), name: a.title) { typed in
+                                refused = prefs.setKey(a, typed).map { (a, $0) }
+                            }
                         }
                     } label: {
-                        Label(a.title, systemImage: a.symbol)
+                        Label { Text(a.title) } icon: { Image(systemName: a.symbol).frame(width: prefs.size(22)) }
                     }
                     .setting("key-\(a.rawValue)")
                 }
-                if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
                 HStack {
-                    Text("Works while the panel is open.").font(.caption).foregroundStyle(.secondary)
+                    Text("Works while the panel is open.").font(.system(size: Prefs.shared.size(11))).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Reset to defaults") { prefs.resetKeys(); drafts = [:]; problem = nil }
-                        .help("Back to Cmd-O, Cmd-T, Cmd-M and Cmd-G")
+                    Button { prefs.resetKeys(); refused = nil } label: {
+                        Label("Reset", systemImage: "arrow.counterclockwise").padding(.horizontal, 8).padding(.vertical, 4)
+                    }
+                    .buttonStyle(SoftButton()).help("Back to ⌘O, ⌘T, ⌘M and ⌘G")
                 }
             } header: {
                 Label("Panel shortcuts, changeable", systemImage: "keyboard.fill").foregroundStyle(.orange)
             }
             Section {
                 ForEach(fixed, id: \.0) { k, what in
-                    LabeledContent(what) { Text(k).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
+                    LabeledContent(what) { Text(k).foregroundStyle(.secondary) }
                 }
             } header: {
                 Label("Standard shortcuts", systemImage: "command").foregroundStyle(.orange).setting("keys")
@@ -317,20 +317,52 @@ struct KeyboardPage: View {
         }
         .formStyle(.grouped)
     }
+}
 
-    private func binding(_ a: Prefs.Action) -> Binding<String> {
-        Binding(get: { drafts[a] ?? prefs.key(a).uppercased() },
-                set: { v in drafts[a] = String(v.suffix(1)).uppercased(); save(a) })
+/// A shortcut drawn as one key. A press on it waits for the next key, which takes its
+/// place; esc, or a press elsewhere, leaves it as it was.
+struct KeyRecorder: View {
+    let key: String, name: String
+    let onKey: (String) -> Void
+    @ObservedObject var prefs = Prefs.shared
+    @State private var watch: Any?
+    @State private var over = false
+
+    var body: some View {
+        let waiting = watch != nil
+        Button { waiting ? stop() : listen() } label: {
+            Text(waiting ? "Press a key" : "⌘\(key.uppercased())")
+                .font(.system(size: prefs.size(13), weight: .semibold, design: .rounded))
+                .foregroundStyle(waiting ? Color.accentColor : .primary)
+                .padding(.horizontal, 10).frame(minWidth: prefs.size(46), minHeight: prefs.size(24))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(over ? 0.16 : 0.09)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(waiting ? Color.accentColor : .primary.opacity(0.22)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { over = $0 }
+        .help(waiting ? "esc keeps it" : "Change this key")
+        .accessibilityLabel("\(name) shortcut, command \(key.uppercased())")
+        .onDisappear(perform: stop)
+        // A closed window keeps its views, and the next key would be taken from the panel.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }
 
-    private func save(_ a: Prefs.Action) {
-        guard let d = drafts[a], !d.isEmpty else { return }
-        if let why = prefs.setKey(a, d) {
-            problem = why
-        } else {
-            problem = nil
-            drafts[a] = nil
+    private func listen() {
+        watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in
+            if e.type == .leftMouseDown {
+                if !over { stop() }   // a press on the key itself is the button's to answer
+                return e
+            }
+            stop()
+            if e.keyCode != 53 { onKey(e.charactersIgnoringModifiers ?? "") }
+            return nil
         }
+    }
+
+    private func stop() {
+        if let watch { NSEvent.removeMonitor(watch) }
+        watch = nil
     }
 }
 

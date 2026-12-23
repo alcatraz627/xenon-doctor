@@ -48,15 +48,37 @@ struct PadProbe: Probe {
         // lag in the games. Versions up to 0.3.2 scanned every five seconds.
     }
 
-    /// Paired known pads from the Bluetooth stack. Only called when no pad is attached.
-    func pairedKnownPads() -> [Seen] {
-        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [] }
+    /// Paired known pads from the Bluetooth stack. Only called when no pad is attached. Nil
+    /// when macOS gives no list at all, which it does both when nothing is paired and when
+    /// its Bluetooth service has not come up.
+    func pairedKnownPads() -> [Seen]? {
+        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
         var out: [Seen] = []
         for d in devices {
             guard let addr = d.addressString, let pad = Pads.pad(forMAC: addr) else { continue }
             if out.contains(where: { $0.pad.mark == pad.mark }) { continue }
             let connected = d.isConnected()
             out.append(Seen(pad: pad, connected: connected, name: d.name ?? "", rssi: connected ? Int(d.rawRSSI()) : 127))
+        }
+        return out
+    }
+
+    /// A controller this Mac knows and the list does not.
+    struct Stranger: Equatable, Identifiable {
+        let name: String, mac: String
+        var id: String { mac }
+    }
+
+    /// The controllers this Mac has paired, or has on now, that are not in the list. Nil when
+    /// macOS will not say. Can wait on Bluetooth for good, so never called on the main thread.
+    static func strangers() -> [Stranger]? {
+        var out = PadBattery.shared.attachedStrangers().map { Stranger(name: "Stratos Xenon", mac: KnownPad.colons($0)) }
+        guard !RadioProbe.permissionUndecided, !RadioProbe.permissionDenied, let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return out.isEmpty ? nil : out }
+        for d in paired {
+            // Bluetooth's own word for what a device is: 5 is an input device, and of those 1 is a joystick and 2 a gamepad.
+            guard let mac = d.addressString, Pads.pad(forMAC: mac) == nil, d.deviceClassMajor == 5, [1, 2].contains(d.deviceClassMinor & 0x0F),
+                  !out.contains(where: { KnownPad.bare($0.mac) == KnownPad.bare(mac) }) else { continue }
+            out.append(Stranger(name: d.name ?? "Controller", mac: KnownPad.colons(KnownPad.bare(mac))))
         }
         return out
     }
@@ -119,7 +141,7 @@ struct PadProbe: Probe {
             let kind = other.productCategory.isEmpty ? "another kind of controller" : "a \(other.productCategory)"
             return LinkState(.pad, ok: false, detail: "\(marks) connected in the wrong mode, seen as \(kind)",
                              hint: "Turn the pad off (hold PS for ten seconds), then hold Share and PS together until the light bar blinks fast. That puts it back in PS4 mode.",
-                             brief: "Wrong mode: turn off, then Share + PS", pads: on)
+                             brief: "Wrong mode: turn off, then Share + PS", pads: on, step: "put the pad in PS4 mode")
         }
         if dualShocks.isEmpty {
             // The pad's reports reach this app, so Stardew and Undertale are fine; only
@@ -141,33 +163,49 @@ struct PadProbe: Probe {
 
     func read() -> LinkState {
         let now = PadProbe.attachedNow()
-        if !now.pads.isEmpty { return PadProbe.row(now.pads, now.gc) }
+        if !now.pads.isEmpty { ReconnectPad.answered(); return PadProbe.row(now.pads, now.gc) }
 
         if now.any || !now.gc.isEmpty {
             // Something with this pad's ids is attached, but it is not in the registry.
             PadProbe.remember([])
-            return LinkState(.pad, ok: false, detail: "a Stratos Xenon is connected that is not in the pad list",
-                             hint: "Add it once from a terminal: XenonDoctor --add-pad MARK address. Its address is in System Settings, Bluetooth, under the pad's name.",
-                             brief: "Unknown pad; add it with --add-pad")
+            return LinkState(.pad, ok: false, detail: "a new pad is connected", repair: .addPad,
+                             hint: "It is not in the list yet. Give it a mark in Settings.", brief: "Not in the list; give it a mark")
         }
 
         // Nothing attached: ask the Bluetooth stack whether a pad is at least paired. Not
         // before the person has allowed Bluetooth; the call would block behind the prompt.
         if RadioProbe.permissionUndecided {
             PadProbe.remember([])
-            return LinkState(.pad, ok: false, detail: "waiting for you to allow Bluetooth", brief: "Click Allow in the Bluetooth dialog")
+            return LinkState(.pad, ok: false, detail: "waiting for you to allow Bluetooth", brief: "Click Allow in the Bluetooth dialog", step: "allow Bluetooth")
         }
-        let paired = pairedKnownPads()
+        let list = pairedKnownPads(), paired = list ?? []
         PadProbe.remember(paired)
         if paired.isEmpty {
-            return LinkState(.pad, ok: false, detail: "no Stratos Xenon paired to this Mac",
-                             hint: "Pair it once: " + PadProbe.pairingHint,
-                             brief: "Pair it: " + PadProbe.pairingBrief)
+            if list != nil, let other = PadProbe.strangers()?.first { return PadProbe.unlisted(other) }
+            return PadProbe.nonePaired(listed: list != nil)
         }
         let marks = paired.map { $0.pad.mark }.joined(separator: " and ")
         return LinkState(.pad, ok: false, detail: "\(marks) paired, not connected",
                          repair: .reconnectPad,
                          hint: "Press PS once. If it blinks, connects, then drops: " + PadProbe.pairingHint,
-                         brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief)
+                         brief: "Press PS. Blinks then drops? " + PadProbe.pairingBrief,
+                         second: ReconnectPad.heldBack ? .init(repair: .restartBluetooth, note: OtherDevices.cost(OtherDevices.connected())) : nil,
+                         step: "press PS on \(paired.count == 1 ? marks : "a pad")")
+    }
+
+    /// The row when the only controller paired is one the list does not have.
+    static func unlisted(_ s: Stranger) -> LinkState {
+        LinkState(.pad, ok: false, detail: "\(s.name) paired, not in the list", repair: .addPad,
+                  hint: "If it is a Stratos Xenon, give it a mark in Settings. If not, pair one: " + pairingHint, brief: "Not in the list; give it a mark")
+    }
+
+    /// The row when no pad of the list is paired. Without a list from macOS that is not
+    /// certain, and the row says so before it asks anyone to pair.
+    static func nonePaired(listed: Bool) -> LinkState {
+        listed ? LinkState(.pad, ok: false, detail: "no Stratos Xenon paired to this Mac", repair: .openBluetooth,
+                           hint: "Pair it once: " + pairingHint, brief: "Pair it: " + pairingBrief)
+            : LinkState(.pad, ok: false, detail: "Bluetooth lists no paired devices", repair: .openBluetooth,
+                        hint: "If the pad was paired before, turn Bluetooth off and on. If not, pair it once: " + pairingHint,
+                        brief: "Paired before? Turn Bluetooth off and on", step: "check Bluetooth settings")
     }
 }

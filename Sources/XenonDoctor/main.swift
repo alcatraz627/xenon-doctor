@@ -9,8 +9,14 @@ import ClaudeMacKit
 //   XenonDoctor --repair <kind>     run one repair, then print the whole chain again
 //   XenonDoctor --self-test         exit 0 when the parser, pad lookup, and classifier pass
 //   XenonDoctor --unpin             test reset: remove the Steam keys and the launch agent
+//
+// Flags.swift has them all.
 
-let args = Array(CommandLine.arguments.dropFirst())
+let args = Flags.ordered(Array(CommandLine.arguments.dropFirst()))
+if let word = Flags.unknown(in: args) {
+    print("XenonDoctor does not know \(word)\n\n\(Flags.usage)")
+    exit(2)
+}
 
 /// Runs work on a background thread while the main run loop turns, and returns its result.
 func offMain<T>(_ work: @escaping () -> T) -> T {
@@ -32,8 +38,9 @@ case "--status":
     exit(snap.allOK ? 0 : 1)
 
 case "--repair":
-    guard args.count >= 2, let kind = RepairKind(rawValue: args[1]) else {
-        print("usage: XenonDoctor --repair <\(RepairKind.allCases.map { $0.rawValue }.joined(separator: "|"))>")
+    // Naming a pad is typing, not a repair: `--add-pad` does it here.
+    guard args.count >= 2, let kind = RepairKind(rawValue: args[1]), kind != .addPad else {
+        print("usage: XenonDoctor --repair <\(RepairKind.allCases.filter { $0 != .addPad }.map { $0.rawValue }.joined(separator: "|"))>")
         exit(2)
     }
     // The repair's own report first, then the whole chain read again: the exit code
@@ -81,7 +88,7 @@ case "--check-update":
         switch state {
         case .available(let r): print("update available: \(r.tag) at \(r.zipURL) (running \(Updater.currentVersion))")
         case .upToDate: print("up to date: \(Updater.currentVersion)")
-        case .failed(let why): print("check failed: \(why)")
+        case .failed(let why): print(why)
         default: print("state: \(state)")
         }
         done = true
@@ -162,7 +169,7 @@ case "--measure":
     app.run()
 
 case "--help", "-h":
-    print("XenonDoctor [--status | --repair <kind> | --self-test | --snapshot DIR | --measure SURFACE SECONDS [--pad] | --pads | --add-pad MARK MAC [note] | --remove-pad MARK | --check-update | --update [--force] | --window | --settings | --panel | --guide | --tester | --map [factorio|undertale]] [--no-repairs]")
+    print(Flags.usage)
     exit(0)
 
 default:

@@ -1,6 +1,6 @@
 # How Xenon Doctor works
 
-Xenon Doctor is a macOS menu bar app for two Cosmic Byte Stratos Xenon gamepads, Steam, and three games: Stardew Valley, Factorio and Undertale. It watches the chain from the pad to each game and repairs a broken link with one click. It exists because the pads worked some evenings and not others, and every bad evening ended in restarting Bluetooth, Steam, the game, or the Mac.
+Xenon Doctor is a macOS menu bar app for two Cosmic Byte Stratos Xenon gamepads, Steam, and three games: Stardew Valley, Factorio and Undertale. It watches the chain from the pad to each game, names the next step when a link breaks, and has the button for it. It exists because the pads worked some evenings and not others, and every bad evening ended in restarting Bluetooth, Steam, the game, or the Mac.
 
 ## The chain
 
@@ -27,7 +27,7 @@ The three games take three different paths from the pad, and each row probes its
 | Factorio | as Stardew, and its input method set to game controller | the same Steam checks, plus `input-method` under `[input]` in `~/Library/Application Support/factorio/config/config.ini` |
 | Undertale | as Stardew, and macOS lets Xenon Doctor press keys for it | the same Steam checks, plus `AXIsProcessTrusted` |
 
-Each row is green (fine), yellow (one button fixes it), or red (a person has to act, and the row says what to press). A row that is fine only because nothing is happening (Steam or a game not running) wears a faded green, so dormant and working read differently at a glance. The menu shows a one-line hint under a broken row; the window's Status tab shows the full sentence.
+Each row is green (fine), grey (the last check got no answer; the row says when it was last read), yellow (one button fixes it), or red (a person has to act, and the row says what to press or opens the place). Steam not running wears a faded green. A game is green only while it runs and every link before it is fine; otherwise it is grey, so green on a game always means a press reaches it. The line under the app's name is the next step (`LinkState.next`). The menu shows a one-line hint under a broken row; the window's Status tab shows the full sentence.
 
 When every row is green and a game is running, one more row appears in the menu and the window: "Choppa da Wood (enjoy the game)", with a green dot that breathes. It is the one moment the app has nothing left to say.
 
@@ -43,21 +43,21 @@ That switch is remembered by the app's code signature, so `build.sh` signs with 
 
 The pads themselves come from a small JSON registry, so a third pad is one line and no rebuild: [`pads-registry.md`](pads-registry.md).
 
-Three of the buttons do not repair anything themselves. They open the one place where the person has to finish: the Bluetooth privacy list when the app has been denied Bluetooth, Steam's download page when Steam is missing, the game's Steam page when the game is missing. Two states are shown green with a note rather than as breakage: two pads connected at once (the game takes the first), and the game started outside Steam (it plays, but cloud saves want Steam).
+Some buttons do not repair anything themselves, and their rows are red, or yellow for a game that is not up. They open the one place where the person has to finish: Bluetooth settings when no pad is paired, the app's own Settings for a pad that is not in the list, the Bluetooth privacy list when the app has been denied Bluetooth, Steam's download page when Steam is missing, the game's Steam page when the game is missing. Two states are shown green with a note rather than as breakage: two pads connected at once (the game takes the first), and the game started outside Steam (it plays, but cloud saves want Steam).
 
 ## Probes run with a deadline
 
-The four probes run concurrently and the snapshot waits six seconds for them. A probe that has not answered shows its row as "not answering" with what the person can do (turn Bluetooth off and on; restart the Mac), and a probe still running from an earlier cycle is not started again, so a system call that never returns cannot pile up threads. This exists because `IOBluetoothPreferenceGetControllerPowerState` blocked for good inside the app on 2026-09-05 while the same call from the command line answered at once; without the deadline the Status tab stayed empty. The tester's device card reads pad details from the pad probe's last result for the same reason: no IOBluetooth call ever runs on the main thread.
+The four probes run concurrently and the snapshot waits six seconds for them. A probe that has not answered shows its last reading as not known, or "not answering" with what the person can do (turn Bluetooth off and on; restart the Mac), and a probe still running from an earlier cycle is not started again, so a system call that never returns cannot pile up threads. This exists because `IOBluetoothPreferenceGetControllerPowerState` blocked for good inside the app on 2026-09-05 while the same call from the command line answered at once; without the deadline the Status tab stayed empty. The tester's device card reads pad details from the pad probe's last result for the same reason: no IOBluetooth call ever runs on the main thread.
 
 ## The button tester
 
-The Button tester tab is a SceneKit scene (`ControllerView.swift`) over a SwiftUI panel (`TesterPane.swift`). The pad's outline and the signs on its buttons come from `PadShape.swift`, which the Controller map draws flat, so the two are the same pad. A press sinks a button and lights it, a trigger swings by how far it is pulled, a stick leans about its foot, and the light bar is on while a pad is connected. The part under the pointer lifts and is named, and a click presses it. Dragging orbits the camera with SceneKit's own control, scrolling zooms, a double click re-centres. `apply()` compares what it is asked to show with what it last showed and draws nothing when they match; before that the scene was drawn sixty times a second with no pad connected. The outline's `flatness` is set low because SceneKit polygonises the path at that tolerance and the default turns the grips into octagons. The panel names the pad (mark and whose it is), its battery, address, what it is paired as, signal and what macOS calls it, with a line for each group of controls to try; pointing at a line lights those controls on the model. With no pad, PS stays lit on the model and two steps say what to press.
+The Button tester tab is a SceneKit scene (`ControllerView.swift`) over a SwiftUI panel (`TesterPane.swift`). The pad's outline and the signs on its buttons come from `PadShape.swift`, which the Controller map draws flat, so the two are the same pad. A press sinks a button and lights it, a trigger swings by how far it is pulled, a stick leans about its foot, and the light bar is on while a pad is connected. The part under the pointer lifts and is named, and a click presses it. Dragging orbits the camera with SceneKit's own control, scrolling zooms, a double click re-centres. `apply()` compares what it is asked to show with what it last showed and draws nothing when they match; before that the scene was drawn sixty times a second with no pad connected. The outline's `flatness` is set low because SceneKit polygonises the path at that tolerance and the default turns the grips into octagons. The panel names the pad (mark and whose it is), its battery, address, what it is paired as, signal and what macOS calls it, with a line for each group of controls to try; pointing at a line lights those controls on the model. With no pad, PS stays lit on the model, two steps say what to press, and the button from the Status row is there too. The results belong to one pad, by address; with two on there is a choice. A stick is measured only after a trip to the edge and a second at rest, and a trigger is called short after three pulls that did not reach the end (`PadReadings`).
 
 The Status tab (`StatusPane.swift`) draws the chain as a cable from Bluetooth through the pad and Steam to the three games. The cable is lit as far as the links are fine, parted before the first that is not, and grey after it. The panel uses the same discs and cable. What the rows are worked out from (Steam's config and logs, Factorio's config) is kept by `FileAnswer.swift` until the file's size, date or inode changes.
 
 ## The window's keys
 
-Cmd-W closes the window, Ctrl-Tab and Ctrl-Shift-Tab cycle the tabs, Cmd-1, Cmd-2 and Cmd-3 jump to one. A menu bar app has no main menu, so these are handled by the window itself (`DoctorPanel`). The guide ends with a Docs section linking the repository, README, this document and the releases page, and under that the household's mascot turning slowly, which is an easter egg the owner asked for by name.
+⌘W closes the window, ⌃Tab and ⌃⇧Tab cycle the tabs, ⌘1 to ⌘6 pick one. A menu bar app has no main menu, so these are handled by the window itself (`DoctorPanel`). The guide ends with a Docs section linking the repository, README, this document and the releases page, and under that the household's mascot turning slowly, which is an easter egg the owner asked for by name.
 
 ## Battery
 
@@ -76,7 +76,10 @@ Versions 0.2 through 0.3.2 also put `SDL_GAMECONTROLLER_IGNORE_DEVICES` into the
 | Button | What it does |
 |---|---|
 | Turn Bluetooth on | powers the radio on and waits |
-| Reconnect controller | asks each paired pad to connect; if none answers in eight seconds, cycles the radio once and asks again |
+| Reconnect controller | asks each paired pad to connect. If none answers in eight seconds and nothing else is on Bluetooth, cycles the radio once and asks again |
+| Restart Bluetooth | offered after a Reconnect that left other devices alone, and names them; cycles the radio and asks the pads again |
+| Open Bluetooth settings | when no pad is paired. macOS gives the same empty answer for "nothing paired" and "not ready", and the row says which it cannot tell |
+| Name it in Settings | when a pad of this model is on and not in the list |
 | Fix Steam settings | quits Steam and waits for it to exit (Steam answers "cancel" and then exits on its own, up to 75 s), writes the pinned keys with a backup beside the file, relaunches Steam |
 | Clear the stale controller block | clears the old login-session variable again; offered only when it came back after the app cleared it |
 | Set up Factorio for the pad | writes `input-method=game-controller` and binds copy, paste, search, blueprint library, undo and redo to L2 and R2 chords (Factorio ships them on Steam Deck paddles), with a backup beside the file; a running Factorio is asked to quit first (it offers to save), then relaunched |
@@ -89,7 +92,7 @@ After a crash or forced restart the Mac loses the pad's Bluetooth service record
 
 ## Updates
 
-The app asks `https://api.github.com/repos/alcatraz627/xenon-doctor/releases/latest` once a day at 3 PM, and at launch only when the last check is more than a day old (the time is kept in the app's defaults). The rows themselves are re-read every five seconds; that is local and never touches the network. When the tag is newer than the running version (numeric compare, so 0.10 beats 0.9), the menu grows a row, "Update to vX and relaunch". That row downloads the release zip, unpacks it with `ditto`, moves the running bundle aside into the temp folder, moves the new one into its place, and starts it with `open -n` before quitting. A file the app downloads itself carries no quarantine flag, so the new copy opens with no right-click step. The swap is exercised from the terminal with `--update --force`, which reinstalls the current release over a copy of the app.
+The app asks `https://api.github.com/repos/alcatraz627/xenon-doctor/releases/latest` once a day at 3 PM, and at launch only when the last answer is more than 20 hours old or was for the other channel. The answer is kept in the app's defaults with its time and channel. A check that failed is not an answer: it stays on screen and is made again in an hour. A change of channel withdraws the offer and asks again. The rows themselves are re-read every five seconds; that is local and never touches the network. When the tag is newer than the running version (numeric compare, so 0.10 beats 0.9), the menu grows a row, "Update to vX and relaunch". That row downloads the release zip, unpacks it with `ditto`, moves the running bundle aside into the temp folder, moves the new one into its place, and starts it with `open -n` before quitting. A file the app downloads itself carries no quarantine flag, so the new copy opens with no right-click step. The swap is exercised from the terminal with `--update --force`, which reinstalls the current release over a copy of the app.
 
 ## Command modes
 
@@ -105,6 +108,7 @@ XenonDoctor --update          install the latest release over this bundle; --for
 XenonDoctor --window          open the window on the Status tab
 XenonDoctor --tester          open the window on the Button tester tab
 XenonDoctor --guide           open the window on the Controller guide tab
+XenonDoctor --help            every flag; a word that is not one prints the same and starts nothing
 XenonDoctor --menu            pop the menu two seconds after launch, for screenshots
 XenonDoctor --window --frame 1100x900   open at a given size, to check a layout
 ```
@@ -116,6 +120,7 @@ Add `--light` or `--dark` after any window flag to force that appearance for the
 ```
 Sources/XenonDoctor/
   main.swift              command modes and app start
+  Flags.swift             the flags, and what is not one
   Model/Chain.swift       Link, Severity, LinkState, ChainSnapshot, Probe, Repair
   Model/Games.swift       the three games: bundle id, Steam id, which input path each uses
   Model/Pads.swift        the pad registry: JSON file, lookup by address, add and remove

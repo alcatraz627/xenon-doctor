@@ -30,7 +30,7 @@ struct PadsProvider: TimelineProvider {
     }
 }
 
-private func colour(_ level: Int) -> Color { level == 0 ? .green : level == 1 ? .orange : .red }
+private func colour(_ level: Int) -> Color { [.green, .orange, .red, .gray][min(max(level, 0), 3)] }
 
 /// A pad's pencil mark in its battery: the ring is as full as the charge. A pad that is
 /// away is a dashed ring, so it reads without colour.
@@ -127,9 +127,9 @@ struct PadsView: View {
                     .frame(width: side + 4, height: side + 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill((r.level > 0 ? colour(r.level) : r.idle ? .secondary : .green).opacity(0.14)))
                     .overlay(alignment: .topTrailing) {
-                        if r.level > 0 { Image(systemName: "xmark.circle.fill").font(.system(size: 7.5)).foregroundStyle(colour(r.level)).offset(x: 2, y: -2) }
+                        if r.level > 0 { Image(systemName: r.level == 3 ? "questionmark.circle.fill" : "xmark.circle.fill").font(.system(size: 7.5)).foregroundStyle(colour(r.level)).offset(x: 2, y: -2) }
                     }
-                    .accessibilityLabel("\(r.title), \(r.level == 0 ? "fine" : "needs a look")")
+                    .accessibilityLabel("\(r.title), \(r.level == 0 ? "fine" : r.level == 3 ? "not known" : "needs a look")")
             }
         }
     }

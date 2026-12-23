@@ -51,6 +51,9 @@ final class StatusModel: ObservableObject {
     var onRepair: (RepairKind) -> Void = { _ in }
     var onCheckNow: () -> Void = {}
 
+    /// Everything the games share is fine, so a press reaches the game in play.
+    var through: Bool { Link.shared.allSatisfy { shown.rows[$0]?.ok == true } }
+
     /// Whether `link` is on the way from the radio to what the pointer is over.
     func lit(_ link: Link) -> Bool {
         guard let over else { return false }
@@ -120,7 +123,7 @@ private struct Wash: ViewModifier {
     let lit: Bool
 
     func body(content: Content) -> some View {
-        let wrong = state.map { !$0.ok } ?? false
+        let wrong = state.map { $0.severity > .unknown } ?? false
         let tint = wrong ? Color(nsColor: state!.severity.color) : .primary
         content
             .padding(.horizontal, 12).padding(.vertical, wrong ? 11 : 7)
@@ -176,11 +179,11 @@ private struct NodeRow: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(state.map { $0.ok ? "fine" : $0.severity.word } ?? "checking")
+                .accessibilityValue(state?.severity.word ?? "checking")
                 Spacer(minLength: 0)
                 if link == .pad, let state {
                     if let c = Charge(detail: state.detail) { BatteryView(charge: c, height: prefs.size(22)) }
-                    PadPicture(on: state.ok).frame(width: prefs.size(66), height: prefs.size(40)).padding(.vertical, -4)
+                    PadPicture(on: !state.pads.isEmpty).frame(width: prefs.size(66), height: prefs.size(40)).padding(.vertical, -4)
                 }
             }
             if let state, state.repair != nil || state.hint != nil { Trouble(model: model, state: state, named: false) }
@@ -205,23 +208,70 @@ private struct Trouble: View {
                 Text(h).font(.system(size: prefs.size(12))).foregroundStyle(state.ok ? .secondary : .primary)
                     .lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
-            if let r = state.repair {
-                let working = model.shown.busy == r
-                HStack(spacing: 9) {
-                    Button { model.onRepair(r) } label: {
-                        Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
-                            .font(.system(size: prefs.size(13), weight: .semibold))
-                    }
-                    .buttonStyle(FixButton(tint: Color(nsColor: state.severity.color), lit: model.over == state.link))
-                    .disabled(model.shown.busy != nil)
-                    .help(model.shown.busy == nil ? "" : working ? "Running now" : "Wait for the other fix to finish")
-                    if working {
-                        ProgressView().controlSize(.small)
-                        Text(r.waitNote.map { "Working, \($0)" } ?? "Working").font(.system(size: prefs.size(12))).foregroundStyle(.secondary)
-                    }
+            RepairButtons(state: state, busy: model.shown.busy, size: 13, lit: model.over == state.link, press: model.onRepair)
+        }
+    }
+}
+
+/// The buttons for a link in trouble: the one that mends it, and below it the stronger one
+/// when there is one, with what that does to everything else.
+struct RepairButtons: View {
+    @ObservedObject var prefs = Prefs.shared
+    let state: LinkState, busy: RepairKind?
+    let size: CGFloat
+    var lit = false
+    /// Where the panel says what the pointer is over; elsewhere a tooltip does.
+    var hint: Binding<String> = .constant("")
+    let press: (RepairKind) -> Void
+
+    var body: some View {
+        if let r = state.repair {
+            HStack(spacing: 8) {
+                Button { press(r) } label: { face(r) }
+                    .buttonStyle(FixButton(tint: Color(nsColor: state.severity.color), lit: lit))
+                    .modifier(Says(repair: r, busy: busy, hint: hint))
+                working(r)
+            }
+        }
+        if let more = state.second {
+            // Side by side where there is width for it, as in the window; the panel stacks them.
+            let row = size > 12 ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            row {
+                Button { press(more.repair) } label: { face(more.repair).padding(.horizontal, 8).padding(.vertical, 5) }
+                    .buttonStyle(SoftButton(lit: true)).fixedSize()
+                    .modifier(Says(repair: more.repair, busy: busy, hint: hint))
+                if busy == more.repair { HStack(spacing: 8) { working(more.repair) } } else {
+                    Text(more.note).font(.system(size: prefs.size(size - 1.5))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+
+    private func face(_ r: RepairKind) -> some View {
+        Label(r.title, systemImage: r.symbol).font(.system(size: prefs.size(size), weight: .semibold))
+    }
+
+    @ViewBuilder private func working(_ r: RepairKind) -> some View {
+        if busy == r {
+            ProgressView().controlSize(size > 12 ? .small : .mini)
+            Text(r.waitNote.map { "Working, \($0)" } ?? "Working").font(.system(size: prefs.size(size - 1))).foregroundStyle(.secondary)
+        }
+    }
+
+    private struct Says: ViewModifier {
+        let repair: RepairKind, busy: RepairKind?
+        let hint: Binding<String>
+        func body(content: Content) -> some View {
+            content.disabled(busy != nil)
+                .hoverHint(repair.goesThere ? "Opens where you finish this yourself" : "Then every row is read again", hint)
+                .help(busy == nil ? "" : busy == repair ? "Running now" : "Wait for the other fix to finish")
+        }
+    }
+}
+
+extension RepairKind {
+    var symbol: String {
+        self == .restartBluetooth ? "arrow.triangle.2.circlepath" : goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill"
     }
 }
 
@@ -231,10 +281,13 @@ struct Disc: View {
     let link: Link
     let size: CGFloat
     let lit: Bool
+    /// Off for a game no press reaches, running or not: what is fine about it is grey, so
+    /// that green on a game always means it can be played.
+    var live = true
     @State private var ring = 1.0
 
     var body: some View {
-        let tint = state.map { Color(nsColor: $0.severity.color) } ?? .gray
+        let tint = state.map { !live && $0.ok ? .gray : Color(nsColor: $0.severity.color) } ?? .gray
         let quiet = state == nil || state?.idle == true
         ZStack {
             Circle().strokeBorder(tint, lineWidth: 2).scaleEffect(1 + ring * 0.7).opacity((1 - ring) * 0.9)
@@ -253,7 +306,7 @@ struct Disc: View {
             withAnimation(.easeOut(duration: 0.5)) { ring = 1 }
         }
         // The colour is the state; the tooltip says it in words.
-        .help(state.map { $0.ok ? ($0.idle ? "Fine, nothing running" : "Fine") : ($0.severity == .fixable ? "One click fixes this" : "Needs you") } ?? "Checking")
+        .help(state.map { $0.ok ? ($0.idle ? "Nothing running" : "Fine") : $0.next.prefix(1).uppercased() + $0.next.dropFirst() } ?? "Checking")
         .accessibilityHidden(true)
     }
 }
@@ -268,6 +321,7 @@ struct Cable: View {
         static func below(_ i: Int, _ chain: [LinkState?]) -> Flow {
             guard chain.indices.contains(i), chain[...i].allSatisfy({ $0 != nil }) else { return .unknown }
             guard chain[...i].allSatisfy({ $0?.ok == true }) else { return .dead }
+            if i + 1 < chain.count, chain[i + 1]?.unread == true { return .unknown }
             if i + 1 < chain.count, let next = chain[i + 1], !next.ok { return .broken(Color(nsColor: next.severity.color)) }
             return .live
         }
@@ -311,7 +365,7 @@ private struct Fork: View {
             let step = (g.size.width + 10) / 3
             let mid = { (i: Int) in step * (CGFloat(i) + 0.5) - 5 }
             let style = StrokeStyle(lineWidth: Cable.width, lineCap: .round, lineJoin: .round)
-            let through = Link.shared.allSatisfy { model.shown.rows[$0]?.ok == true }
+            let through = model.through
             ZStack {
                 Path { p in for i in 0..<3 { p.addPath(branch(to: mid(i), g.size.height)) } }
                     .stroke(Color(nsColor: .quaternaryLabelColor), style: style)
@@ -348,26 +402,27 @@ private struct GameTile: View {
 
     var body: some View {
         let state = model.shown.rows[link], over = model.over == link
-        let up = state?.ok == true && state?.inPlay == true
-        let tint: Color = up ? .green : state.map { $0.ok ? .primary : Color(nsColor: $0.severity.color) } ?? .primary
+        let up = state?.ok == true && state?.inPlay == true && model.through
+        let wrong = state.map { $0.severity > .unknown } ?? false
+        let tint: Color = up ? .green : wrong ? Color(nsColor: state!.severity.color) : .primary
         VStack(spacing: 5) {
-            Disc(state: state, link: link, size: prefs.size(40), lit: over)
+            Disc(state: state, link: link, size: prefs.size(40), lit: over, live: up)
             Text(link.title).font(.system(size: prefs.size(13), weight: .semibold))
             if let state {
-                Text(state.detail).font(.system(size: prefs.size(11.5))).foregroundStyle(state.ok ? .secondary : .primary)
+                Text(state.detail).font(.system(size: prefs.size(11.5))).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 SkeletonBar(width: 80, height: prefs.size(9)).padding(.vertical, 3)
             }
             if let reach = link.reach {
-                Text(reach).font(.system(size: prefs.size(10.5))).foregroundStyle(over ? .secondary : .tertiary)
+                Text(reach).font(.system(size: prefs.size(10.5))).foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 8).padding(.vertical, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity((up || state?.ok == false ? 0.12 : 0.05) + (over ? 0.05 : 0))))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity((up || state?.ok == false ? 0.45 : 0.08) + (over ? 0.15 : 0))))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity((up || wrong ? 0.12 : 0.05) + (over ? 0.05 : 0))))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity((up || wrong ? 0.45 : 0.08) + (over ? 0.15 : 0))))
         .animation(Motion.fast, value: over)
         .onHover { model.over = $0 ? link : model.over == link ? nil : model.over }
         .accessibilityElement(children: .combine)
@@ -422,7 +477,7 @@ private struct StatusFoot: View {
     var body: some View {
         HStack(spacing: 8) {
             if let at = foot.now.readAt, !foot.now.checking {
-                Text("Checked \(Ago.text(at))  ·  Xenon Doctor \(Updater.currentVersion)").foregroundStyle(.tertiary)
+                Text("Checked \(Ago.text(at))  ·  Xenon Doctor \(Updater.currentVersion)").foregroundStyle(.secondary)
                     .help("Rows read \(Ago.absolute(at))")
             } else {
                 let waiting = Link.allCases.filter { model.shown.rows[$0] == nil }.map(\.title)

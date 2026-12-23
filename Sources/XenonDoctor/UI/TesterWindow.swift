@@ -1,9 +1,9 @@
 import AppKit
 import GameController
 
-/// What the pad sends right now, plus what has been seen since the window opened, so the
-/// tester can tick off "every face button pressed" style checks and warn about a stick
-/// that never rests at centre or a trigger that never reaches the end.
+/// What one pad sends right now, plus what has been seen since its test began, so the
+/// tester can tick off "every face button pressed" style checks and warn about a stick that
+/// does not come back to the middle or a trigger that stops short.
 final class PadReadings {
     var connected = false
     var name = ""
@@ -14,36 +14,62 @@ final class PadReadings {
     var rightStick = CGPoint.zero
     var leftTrigger: Float = 0
     var rightTrigger: Float = 0
-    var leftTriggerMax: Float = 0
-    var rightTriggerMax: Float = 0
-    var leftStickMaxMag: CGFloat = 0
-    var rightStickMaxMag: CGFloat = 0
-    var leftRestMin: CGFloat = 1
-    var rightRestMin: CGFloat = 1
+    private(set) var left = Stick(), right = Stick(), l2 = Pull(), r2 = Pull()
+    /// Which pad the results belong to.
+    private(set) var pad: String?
+
+    /// How far a stick has gone, and where it settles once it is let go.
+    struct Stick {
+        private(set) var far: CGFloat = 0
+        /// How far from the middle it rests. Only known after a trip to the edge and a
+        /// second of holding still well inside it, so a stick held out is not called adrift.
+        private(set) var rest: CGFloat?
+        private var still: (at: CGPoint, since: Date)?
+
+        mutating func take(_ p: CGPoint, _ now: Date) {
+            let out = hypot(p.x, p.y)
+            far = max(far, out)
+            guard far > 0.9, out < 0.5 else { still = nil; return }
+            guard let s = still, hypot(p.x - s.at.x, p.y - s.at.y) < 0.03 else { still = (p, now); return }
+            if now.timeIntervalSince(s.since) >= 1 { rest = min(rest ?? 1, out) }
+        }
+    }
+
+    /// How far a trigger has gone. It is called short only after three whole pulls, so one
+    /// still on its way is not.
+    struct Pull {
+        private(set) var far: Float = 0
+        private var pulls = 0, pulling = false
+        var full: Bool { far > 0.95 }
+        var short: Bool { pulls >= 3 && !full }
+        var started: Bool { far > 0.3 && !full }
+
+        mutating func take(_ v: Float) {
+            far = max(far, v)
+            if v > 0.3 { pulling = true } else if v < 0.1, pulling { (pulling, pulls) = (false, pulls + 1) }
+        }
+    }
 
     func reset() {
         seen.removeAll()
-        leftTriggerMax = 0; rightTriggerMax = 0
-        leftStickMaxMag = 0; rightStickMaxMag = 0
-        leftRestMin = 1; rightRestMin = 1
+        (left, right, l2, r2) = (Stick(), Stick(), Pull(), Pull())
+    }
+
+    /// Says whose readings come next. Another pad starts with nothing ticked.
+    func test(_ id: String) {
+        guard id != pad else { return }
+        pad = id
+        reset()
     }
 
     /// From the pad's own report, the source every surface now shares.
-    func update(from s: PadBattery.State, pad: KnownPad?) {
+    func update(from s: PadBattery.State, pad: KnownPad?, at now: Date = Date()) {
         connected = true
         name = pad.map { "\($0.mark) pad" } ?? "Stratos Xenon"
         battery = -1
         pressed = s.buttons
         seen.formUnion(s.buttons)
-        leftTrigger = s.leftTrigger; rightTrigger = s.rightTrigger
-        leftTriggerMax = max(leftTriggerMax, leftTrigger); rightTriggerMax = max(rightTriggerMax, rightTrigger)
-        if leftTrigger > 0.5 { seen.insert("L2") }
-        if rightTrigger > 0.5 { seen.insert("R2") }
-        leftStick = CGPoint(x: CGFloat(s.leftX), y: CGFloat(s.leftY))
-        rightStick = CGPoint(x: CGFloat(s.rightX), y: CGFloat(s.rightY))
-        let lm = hypot(leftStick.x, leftStick.y), rm = hypot(rightStick.x, rightStick.y)
-        leftStickMaxMag = max(leftStickMaxMag, lm); rightStickMaxMag = max(rightStickMaxMag, rm)
-        leftRestMin = min(leftRestMin, lm); rightRestMin = min(rightRestMin, rm)
+        take(CGPoint(x: CGFloat(s.leftX), y: CGFloat(s.leftY)), CGPoint(x: CGFloat(s.rightX), y: CGFloat(s.rightY)), s.leftTrigger, s.rightTrigger, now)
     }
 
     /// From macOS's game controller layer, kept as the fallback when no report has come.
@@ -63,14 +89,13 @@ final class PadReadings {
         b("share", g.buttonOptions); b("options", g.buttonMenu); b("ps", g.buttonHome)
         if let ds = g as? GCDualShockGamepad { b("touchpad", ds.touchpadButton) }
         b("up", g.dpad.up); b("down", g.dpad.down); b("left", g.dpad.left); b("right", g.dpad.right)
-        leftTrigger = g.leftTrigger.value; rightTrigger = g.rightTrigger.value
-        leftTriggerMax = max(leftTriggerMax, leftTrigger); rightTriggerMax = max(rightTriggerMax, rightTrigger)
-        if leftTrigger > 0.5 { seen.insert("L2") }
-        if rightTrigger > 0.5 { seen.insert("R2") }
-        leftStick = CGPoint(x: CGFloat(g.leftThumbstick.xAxis.value), y: CGFloat(g.leftThumbstick.yAxis.value))
-        rightStick = CGPoint(x: CGFloat(g.rightThumbstick.xAxis.value), y: CGFloat(g.rightThumbstick.yAxis.value))
-        let lm = hypot(leftStick.x, leftStick.y), rm = hypot(rightStick.x, rightStick.y)
-        leftStickMaxMag = max(leftStickMaxMag, lm); rightStickMaxMag = max(rightStickMaxMag, rm)
-        leftRestMin = min(leftRestMin, lm); rightRestMin = min(rightRestMin, rm)
+        func at(_ p: GCControllerDirectionPad) -> CGPoint { CGPoint(x: CGFloat(p.xAxis.value), y: CGFloat(p.yAxis.value)) }
+        take(at(g.leftThumbstick), at(g.rightThumbstick), g.leftTrigger.value, g.rightTrigger.value, Date())
+    }
+
+    private func take(_ l: CGPoint, _ r: CGPoint, _ lt: Float, _ rt: Float, _ now: Date) {
+        (leftStick, rightStick, leftTrigger, rightTrigger) = (l, r, lt, rt)
+        left.take(l, now); right.take(r, now)
+        l2.take(lt); r2.take(rt)
     }
 }

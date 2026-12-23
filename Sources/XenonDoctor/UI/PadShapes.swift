@@ -10,9 +10,11 @@ struct PadShapes: NSViewRepresentable {
     /// 0 to 1, or nil when no pad says.
     let battery: Double?
     let playing: Bool
+    /// How far from the left there are words in front; the shapes fade behind them.
+    var words: CGFloat = 0
 
     func makeNSView(context: Context) -> PadShapesView { PadShapesView() }
-    func updateNSView(_ v: PadShapesView, context: Context) { v.show(battery: battery, playing: playing) }
+    func updateNSView(_ v: PadShapesView, context: Context) { v.show(battery: battery, playing: playing, words: words) }
 }
 
 final class PadShapesView: SettingsKit.BannerView {
@@ -20,12 +22,12 @@ final class PadShapesView: SettingsKit.BannerView {
     /// apart so neither movement interrupts the other.
     private struct Piece { let spot = CALayer(), shape = CAShapeLayer() }
     private var pieces: [Piece] = []
-    private var battery: Double?, playing = false
+    private var battery: Double?, playing = false, words: CGFloat = 0
 
-    func show(battery b: Double?, playing p: Bool) {
-        guard b != battery || p != playing else { return }
+    func show(battery b: Double?, playing p: Bool, words w: CGFloat) {
+        guard b != battery || p != playing || w != words else { return }
         let restart = p != playing
-        (battery, playing) = (b, p)
+        (battery, playing, words) = (b, p, w)
         refresh(restart: restart)
     }
 
@@ -37,7 +39,7 @@ final class PadShapesView: SettingsKit.BannerView {
         return CGPoint(x: column * wide, y: bounds.height * ((i % 2 == 0 ? 0.70 : 0.30) + drop))
     }
     private func inColour(_ i: Int) -> Bool { Double(i) < (battery ?? 0) * Double(pieces.count) }
-    private func dim(_ i: Int) -> Float { inColour(i) ? 0.30 : 0.12 }
+    private func dim(_ i: Int) -> Float { (inColour(i) ? 0.30 : 0.12) * (home(i).x - side < words ? 0.35 : 1) }
 
     private func tint(_ i: Int) -> NSColor {
         [NSColor.systemGreen, .systemRed, .systemBlue, .systemPink][i % 4]

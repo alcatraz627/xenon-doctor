@@ -61,6 +61,10 @@ enum SelfTest {
             check("registry: round trip", (try? PadRegistry.decode(data)) == PadRegistry.builtIn)
         }
 
+        // A mark is one short word, however it was typed.
+        check("pads: a mark is tidied", Pads.mark(" triangle ") == "TRIANGLE")
+        check("pads: a mark that is none", ["", "  ", "TWO WORDS", "ABCDEFGHIJKLM", "A/B"].allSatisfy { Pads.mark($0) == nil })
+
         // Idle rows fade, broken rows do not; the easter egg needs every row fine and the game up.
         check("idle: fades", LinkState(.game, ok: true, detail: "not running", idle: true).dotColor.alphaComponent < 1)
         check("idle: broken never fades", LinkState(.game, ok: false, detail: "x", idle: true).dotColor.alphaComponent == 1)
@@ -220,6 +224,7 @@ enum SelfTest {
             let want = chord.components(separatedBy: " + ").count + chord.components(separatedBy: " / ").count - 1
             check("chord: \(chord)", KeyMaps.controls(inChord: chord).count == want)
         }
+        check("chord: only what takes two", KeyMaps.chords(for: .factorio).allSatisfy { KeyMaps.controls(inChord: $0.0).count > 1 })
         check("chord: nothing named", KeyMaps.controls(inChord: "").isEmpty && KeyMaps.controls(inChord: "Lever + ").isEmpty)
         check("pad: every control has a place", KeyMaps.controls.allSatisfy { PadShape.anchors[$0] != nil })
 
@@ -230,7 +235,28 @@ enum SelfTest {
         check("charge: none", Charge(detail: "SQUARE paired, not connected") == nil && Charge(detail: "battery %") == nil && Charge(detail: "") == nil)
         check("charge: words left", Charge.without("SQUARE connected, battery 85%") == "SQUARE connected" && Charge.without("on") == "on")
         let old = Chain.stale(LinkState(.pad, ok: true, detail: "SQUARE connected, battery 85%")).detail
-        check("charge: an old reading says so and shows no figure", Charge.without(old) == "SQUARE connected (last reading)" && Charge(detail: old) == nil)
+        check("charge: an old reading says so and shows no figure", old.hasPrefix("SQUARE connected (last read ") && Charge(detail: old) == nil)
+
+        // A read that got no answer is not fine: no green, no "all fine", no celebration.
+        let unread = ChainSnapshot(links: Chain.demoPlaying.links.map { $0.link == .steam ? Chain.stale($0) : $0 }, takenAt: Date())
+        check("unread: not called fine", unread.severity == .unknown && !unread.playing && unread.headline == "waiting for Steam")
+        check("unread: again, still not fine", Chain.stale(Chain.stale(LinkState(.steam, ok: true, detail: "running"))).severity == .unknown)
+        check("unread: what was broken still is", Chain.stale(LinkState(.steam, ok: false, detail: "x", repair: .applyPin)).severity == .fixable)
+        check("unread: the cable is not lit", Cable.Flow.below(1, unread.links) == .unknown && Cable.Flow.below(2, unread.links) == .dead)
+
+        // The headline is the next step, and only a fix that finishes here is yellow.
+        check("next: a pad that is off", Chain.demoFixable.headline == "press PS on SQUARE" && Chain.demoFixable.severity == .fixable)
+        check("next: a fix elsewhere needs you", LinkState(.steam, ok: false, detail: "not installed", repair: .installSteam).severity == .needsYou)
+        let absent = LinkState(.game, ok: false, detail: "not installed", repair: .installGame)
+        let bare = ChainSnapshot(links: [Chain.demoFixable.state(.pad)!, absent], takenAt: Date())
+        check("next: a game nobody plays waits behind the pad", bare.headline == "press PS on SQUARE" && bare.headline == bare.menuBar.headline && absent.severity == .fixable)
+        check("next: then it is next", ChainSnapshot(links: [absent], takenAt: Date()).headline == "install Stardew Valley")
+        check("next: no list is not no pad", PadProbe.nonePaired(listed: false).detail != PadProbe.nonePaired(listed: true).detail)
+        let tab = StatusModel()
+        tab.shown.rows = Dictionary(uniqueKeysWithValues: Chain.demoPlaying.links.map { ($0.link, $0) })
+        check("game: reached", tab.through)
+        tab.shown.rows[.pad] = Chain.demoFixable.state(.pad)
+        check("game: not reached past a break", !tab.through)
 
         // The pads on the widget: each with its own charge, on even while macOS has not
         // recognised it, off once it has gone.
@@ -249,6 +275,44 @@ enum SelfTest {
         check("pads: a charging pad has a figure", shown(LinkState(.pad, ok: true, detail: "", pads: [PadOn(mark: "CIRCLE", charge: Charge(percent: 70, charging: true))])).map(\.battery) == [nil, 0.7])
         check("pads: made up, not the household's", !madeUp.contains { p in PadRegistry.builtIn.pads.contains { $0.mac == p.mac || $0.note == p.note } })
         Pads.reload()
+
+        // The tester: a stick held out is not adrift, one let go is measured, and a second
+        // pad starts with nothing ticked.
+        func after(_ steps: [(Double, Float, Float)]) -> TesterDetails.Shown {
+            let r = PadReadings(), start = Date()
+            for (t, stick, trigger) in steps {
+                var s = PadBattery.State()
+                (s.leftX, s.leftTrigger) = (stick, trigger)
+                r.update(from: s, pad: nil, at: start.addingTimeInterval(t))
+            }
+            var out = TesterDetails.Shown()
+            out.take(r)
+            return out
+        }
+        check("tester: held at the edge is not drift", after([(0, 1, 0), (5, 1, 0)]).sticks.isEmpty)
+        check("tester: held before a trip to the edge is not drift", after([(0, 0.3, 0), (5, 0.3, 0)]).sticks.isEmpty)
+        check("tester: passing the middle is not a rest", !after([(0, 1, 0), (0.1, 0.2, 0), (0.2, -0.2, 0)]).done.contains("leftRest"))
+        check("tester: let go and off centre is drift", after([(0, 1, 0), (1, 0.15, 0), (2.1, 0.15, 0)]).sticks == ["Left rests 15% off"])
+        let good = after([(0, 1, 0), (1, 0.01, 0), (2.1, 0.01, 0)])
+        check("tester: let go and home is a tick", good.sticks.isEmpty && good.done.contains("leftRest"))
+        let part = after([(0, 0, 0), (1, 0, 0.4)])
+        check("tester: a pull on its way is no fault", part.triggers.isEmpty && part.pulled == ["L2 at 40%"])
+        check("tester: three short pulls are", after([(0, 0, 0.8), (1, 0, 0), (2, 0, 0.8), (3, 0, 0), (4, 0, 0.8), (5, 0, 0)]).triggers == ["L2 stops at 80%"])
+        let tested = PadReadings()
+        var press = PadBattery.State()
+        press.buttons = ["cross"]
+        tested.test("square")
+        tested.update(from: press, pad: nil)
+        tested.test("square")
+        check("tester: the same pad keeps its ticks", tested.seen == ["cross"])
+        tested.test("circle")
+        check("tester: another pad starts with none", tested.seen.isEmpty)
+        func fact(_ chain: ChainSnapshot?, _ name: String, sees: Bool = true) -> String? { TesterDetails.path(chain, macOSSees: sees).first { $0.name == name }?.value }
+        func off(_ chain: ChainSnapshot?) -> Bool { fact(chain, "Link")?.contains("Input off") == true }
+        check("tester: Steam Input is off only when read so", off(Chain.demoPlaying) && !off(nil) && !off(unread)
+              && !off(ChainSnapshot(links: [LinkState(.steam, ok: false, detail: "x", repair: .applyPin)], takenAt: Date())))
+        check("tester: Undertale gets keys", fact(ChainSnapshot(links: [LinkState(.undertale, ok: true, detail: "running", inPlay: true)], takenAt: Date()), "Undertale") == "gets keys from this app")
+        check("tester: Factorio waits for macOS", fact(Chain.demoPlaying, "Factorio", sees: false) == "waiting for macOS" && fact(Chain.demoPlaying, "Factorio") == nil)
 
         // The chain lights from the radio to what the pointer is over, and no further.
         let chain = StatusModel()
@@ -282,6 +346,18 @@ enum SelfTest {
         check("hint: capped", (long.menuHint?.count ?? 0) <= 64 && long.menuHint?.hasSuffix("…") == true)
         check("hint: none", LinkState(.pad, ok: true, detail: "x").menuHint == nil)
 
+        // Reconnect restarts Bluetooth by itself only when no other device would drop.
+        func reconnect(others: [String]?, answers: Bool = false) -> (restarts: Int, offered: Bool) {
+            var restarts = 0
+            ReconnectPad(connect: { answers }, others: { others }, restart: { restarts += 1 }).attempt()
+            return (restarts, ReconnectPad.heldBack)
+        }
+        check("reconnect: a mouse is not dropped unasked", reconnect(others: ["Mouse"]) == (0, true))
+        check("reconnect: not known is not nothing", reconnect(others: nil) == (0, true))
+        check("reconnect: alone, it restarts by itself", reconnect(others: []) == (1, false))
+        check("reconnect: a pad that answers needs no restart", reconnect(others: [], answers: true) == (0, false))
+        check("reconnect: the button says who drops", OtherDevices.cost(["A", "B", "C", "D"]) == "Drops A, B and 2 more for a few seconds" && OtherDevices.cost(["A"]) == "Drops A for a few seconds")
+
         // Go-there buttons are marked so the menu shows an arrow instead of a wrench.
         check("repair: goes there", RepairKind.installSteam.goesThere && !RepairKind.applyPin.goesThere)
 
@@ -308,6 +384,42 @@ enum SelfTest {
         check("update: beta takes the newest pre-release", Updater.newest(inList: list)?.tag == "v0.6.0-beta")
         check("update: an empty list has none", Updater.newest(inList: "[]".data(using: .utf8)!) == nil)
 
+        // What the updater says after a check that failed, and after a change of channel.
+        var kept: Data?, channel = Prefs.Channel.stable
+        var waiting: [(Data?, URLResponse?, Error?) -> Void] = []
+        func updater() -> Updater { Updater(load: { kept }, save: { kept = $0 }, channel: { channel }, ask: { waiting.append($1) }) }
+        func reply(_ i: Int, _ body: Data?) {
+            waiting[i](body, HTTPURLResponse(url: URL(string: "https://x")!, statusCode: body == nil ? 503 : 200, httpVersion: nil, headerFields: nil), nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        func says(_ tag: String, _ u: Updater) -> Bool { if case .available(let r) = u.state { return r.tag == tag } else { return false } }
+        let big = String(data: list, encoding: .utf8)!.replacingOccurrences(of: "v0.6.0", with: "v90.6.0").data(using: .utf8)!
+        let plain = "{\"tag_name\":\"v80.0.0\",\"assets\":[{\"name\":\"a.zip\",\"browser_download_url\":\"https://x/a.zip\"}]}".data(using: .utf8)!
+        let first = updater()   // held, or there would be nobody to hear the answer
+        first.startPolling()
+        reply(0, nil)
+        check("update: a failure is said", first.state != .checking && kept == nil)
+        let again = updater()
+        again.startPolling()
+        check("update: a failed check is not up to date after a relaunch", again.state == .checking && again.lastCheck == nil)
+        reply(1, nil)
+        if case .failed = again.state {} else { failures.append("update: a failure stays in sight") }
+        channel = .beta
+        let u = updater()
+        u.check()
+        reply(2, big)
+        let restarted = updater()
+        restarted.startPolling()
+        check("update: a relaunch still offers what was found", says("v90.6.0-beta", u) && says("v90.6.0-beta", restarted) && waiting.count == 3)
+        u.check()
+        channel = .stable
+        u.channelChanged()
+        check("update: the other channel withdraws the offer", u.state == .checking && waiting.count == 5)
+        reply(3, big)
+        check("update: a late answer for the old channel is dropped", u.state == .checking)
+        reply(4, plain)
+        check("update: the new channel's answer counts", says("v80.0.0", u))
+
         // One copy only, whether it runs from the app or from the build folder.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("xenon-self-test-\(getpid())")
         check("one copy: claimed", Xenon.onlyCopy(in: folder))
@@ -319,8 +431,16 @@ enum SelfTest {
         check("keys: a free letter is fine", Prefs.refusal(for: "b", action: .open, current: keys) == nil)
         check("keys: own key is fine", Prefs.refusal(for: "o", action: .open, current: keys) == nil)
         check("keys: Cmd-Q is refused", Prefs.refusal(for: "q", action: .open, current: keys) != nil)
+        check("keys: every tab's digit is refused", (1...DoctorWindow.pages.count + 1).allSatisfy { Prefs.refusal(for: "\($0)", action: .open, current: keys) != nil })
         check("keys: a taken key is refused", Prefs.refusal(for: "t", action: .open, current: keys)?.contains("Button tester") == true)
         check("keys: two letters are refused", Prefs.refusal(for: "ab", action: .open, current: keys) != nil)
+
+        // A flag nobody knows is caught, and what macOS adds itself is not.
+        check("flags: a slip is caught", Flags.unknown(in: ["--statsu"]) == "--statsu" && Flags.unknown(in: ["status"]) == "status" && Flags.unknown(in: ["--window", "--drak"]) == "--drak"
+              && Flags.unknown(in: ["--status", "now"]) == "now")
+        check("flags: the known ones pass", [[], ["-h"], ["--map", "factorio", "--no-repairs"], ["--add-pad", "A", "00:11", "whose - pad"], ["--measure", "tester", "30", "--pad"],
+                                             ["--window", "--frame", "900x700"], ["-NSDocumentRevisionsDebugMode", "YES"], ["-psn_0_1"]].allSatisfy { Flags.unknown(in: $0) == nil })
+        check("flags: in any order", Flags.ordered(["--dark", "--map", "factorio"]) == ["--map", "factorio", "--dark"] && Flags.ordered(["--no-repairs"]) == ["--no-repairs"])
 
         // Relative times read the way a person says them.
         let now = Date()

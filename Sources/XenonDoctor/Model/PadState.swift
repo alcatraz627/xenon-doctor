@@ -13,7 +13,7 @@ struct PadState: Codable, Equatable {
     struct Row: Codable, Equatable, Identifiable {
         var title: String
         var symbol: String
-        /// 0 fine, 1 one click fixes it, 2 needs a person.
+        /// 0 fine, 1 a button in the app fixes it, 2 needs a person, 3 not known.
         var level: Int
         var idle: Bool
         var id: String { title }

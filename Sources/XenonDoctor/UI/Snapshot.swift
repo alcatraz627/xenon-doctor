@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import SwiftUI
 
 /// `--snapshot <dir>` draws every surface to a PNG without showing a window or touching
@@ -9,6 +10,10 @@ import SwiftUI
 enum Snapshot {
     static func run(into dir: URL) -> Int32 {
         Pads.standIn()   // a picture gets shared; the household's addresses and notes do not
+        PadList.shared.looks = false   // and nothing here asks macOS about Bluetooth
+        PadList.shared.found = .some([.init(name: "Wireless Controller", mac: "00:00:5E:00:53:03")])
+        Prefs.keeps = false
+        Prefs.shared.textSize = .medium
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // The first read in progress: Bluetooth and Steam have answered, the pad has not.
         let arrived: [Link: LinkState] = [
@@ -19,18 +24,23 @@ enum Snapshot {
         struct State { let name: String; let snap: ChainSnapshot?; var arrived: [Link: LinkState] = [:]; var checking = false; var busy: RepairKind? = nil }
         let states: [State] = [
             State(name: "fixable", snap: Chain.demoFixable),
+            State(name: "heldback", snap: Chain.demoHeldBack),
             State(name: "needsyou", snap: Chain.demoNeedsYou),
             State(name: "playing", snap: Chain.demoPlaying),
             State(name: "loading", snap: nil, arrived: arrived),
             State(name: "checking", snap: Chain.demoFixable, checking: true),
             State(name: "working", snap: Chain.demoFixable, busy: .reconnectPad),
             State(name: "lowbattery", snap: Chain.demoLow),
-            State(name: "lastreading", snap: ChainSnapshot(links: Chain.demoLow.links.map { $0.link == .pad ? Chain.stale($0) : $0 }, takenAt: Date())),
+            State(name: "lastreading", snap: ChainSnapshot(links: Chain.demoPlaying.links.map { [.pad, .steam].contains($0.link) ? Chain.stale($0) : $0 }, takenAt: Date())),
         ]
         var written = 0
         var failed: [String] = []
         for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             NSApp.appearance = NSAppearance(named: look)
+            func put(_ title: String, _ view: NSView) {
+                let file = dir.appendingPathComponent("\(title)-\(name).png")
+                if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+            }
             for st in states {
                 let stateName = st.name
                 let model = XenonModel()
@@ -45,24 +55,41 @@ enum Snapshot {
                     ("hover", host(HoverCard(model: model))),
                     ("status", DoctorWindow.view(model: model, place: "status")),
                 ]
-                for (surface, view) in jobs {
-                    let file = dir.appendingPathComponent("\(surface)-\(stateName)-\(name).png")
-                    if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
-                }
+                for (surface, view) in jobs { put("\(surface)-\(stateName)", view) }
             }
-            for (name, view) in lit() + tabs() {
-                let file = dir.appendingPathComponent("\(name)-\(look == .aqua ? "light" : "dark").png")
-                if write(view(), to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
-            }
+            for (title, view) in lit() + tabs() { put(title, view()) }
             let model = XenonModel()
             model.update = .upToDate
             model.lastUpdateCheck = Date().addingTimeInterval(-7200)
             model.snapshot = Chain.demoPlaying
             for page in DoctorWindow.pages + DoctorWindow.settings where page.id != "status" {
-                let view = DoctorWindow.view(model: model, place: page.id)
-                let file = dir.appendingPathComponent("window-\(page.id)-\(name).png")
-                if write(view, to: file, appearance: look) { written += 1 } else { failed.append(file.lastPathComponent) }
+                put("window-\(page.id)", DoctorWindow.view(model: model, place: page.id))
             }
+            // What Settings says to a mark or a key it cannot take, and with nothing to add.
+            let list = PadList.shared, was = list.found, page = NSSize(width: 720, height: 520)
+            if case .some(let new) = was {
+                list.marks[new[0].mac] = "SQUARE"
+                list.add(new[0])   // refused before anything is written
+            }
+            put("settings-mark-refused", ground(host(GeneralPage(model: model), size: page), page, keep: nil))
+            let taken = Prefs.refusal(for: "t", action: .open, current: Prefs.shared.keys)
+            put("settings-key-refused", ground(host(KeyboardPage(refused: taken.map { (.open, $0) }), size: page), page, keep: nil))
+            list.found = .none
+            put("settings-nothing-new", ground(host(GeneralPage(model: model), size: page), page, keep: nil))
+            list.found = was
+            list.marks = [:]
+            list.forget()
+            // Every surface again at the two ends of the text size, where words run out of room.
+            for size in [SettingsKit.Size.smallest, .largest] {
+                Prefs.shared.textSize = size
+                let low = XenonModel()
+                (low.snapshot, low.update, low.lastUpdateCheck) = (Chain.demoHeldBack, .upToDate, Date().addingTimeInterval(-7200))
+                let views: [(String, NSView)] = [("panel", host(PanelView(model: low))), ("hover", host(HoverCard(model: low)))]
+                    + (DoctorWindow.pages + DoctorWindow.settings).map { ($0.id, DoctorWindow.view(model: low, place: $0.id)) }
+                for (surface, view) in views { put("\(size.rawValue)-\(surface)", view) }
+                put("\(size.rawValue)-map-factorio", tabs().first { $0.0 == "map-factorio" }!.1())
+            }
+            Prefs.shared.textSize = .medium
         }
         print("snapshot: \(written) images in \(dir.path)")
         if !failed.isEmpty { print("snapshot: FAIL could not draw \(failed.joined(separator: ", "))") }
@@ -97,12 +124,17 @@ enum Snapshot {
             (s.buttons, s.leftX, s.leftY, s.rightX, s.rightY, s.leftTrigger, s.rightTrigger) = (keys, l.0, l.1, r.0, r.1, pull.0, pull.1)
             return s
         }
-        func tester(_ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, press: String? = nil, step: (String, [String])? = nil) -> NSView {
+        func tester(_ s: PadBattery.State?, _ size: NSSize = NSSize(width: 640, height: 580), over: String? = nil, press: String? = nil, step: (String, [String])? = nil,
+                    chain: ChainSnapshot = Chain.demoPlaying, two: Bool = false, before: [PadBattery.State] = []) -> NSView {
             let pane = TesterPane()
             pane.frame.size = size
+            pane.update(chain, busy: nil)
             PadBattery.shared.rehearse(s, pad: pad, charge: 85)
+            if two { PadBattery.shared.rehearse(s, pad: Pads.known[1], charge: 40) }
+            pane.readings.test(pad.bareMAC)
+            for (i, b) in before.enumerated() { pane.readings.update(from: b, pad: pad, at: Date().addingTimeInterval(Double(i - before.count) * 2)) }
             pane.start()
-            PadBattery.shared.rehearse(nil, pad: pad)
+            for p in Pads.known { PadBattery.shared.rehearse(nil, pad: p) }
             return ground(pane, size, keep: nil) {
                 guard let scene = pane.scene else { return }
                 if let key = over ?? press, let at = scene.place(of: key), let e = mouse(press == nil ? .mouseMoved : .leftMouseDown, at, in: scene) {
@@ -125,15 +157,21 @@ enum Snapshot {
         }
         let small = NSSize(width: 560, height: 400), large = NSSize(width: 960, height: 760)
         return [
-            ("tester-nopad", { tester(nil) }), ("tester-nopad-over-step", { tester(nil, step: ("hold", ["share", "ps"])) }),
+            ("tester-nopad", { tester(nil, chain: Chain.demoHeldBack) }), ("tester-nopad-over-step", { tester(nil, step: ("hold", ["share", "ps"]), chain: Chain.demoFixable) }),
+            ("tester-drift", { tester(state([], l: (0.15, 0)), two: true, before: [state([], l: (0.95, 0), pull: (0.8, 0)), state([], l: (0.15, 0)), state([], l: (0.15, 0), pull: (0.8, 0)), state([], l: (0.15, 0)),
+                                                                     state([], l: (0.15, 0), pull: (0.8, 0)), state([], l: (0.15, 0))]) }),
             ("tester-idle", { tester(state([])) }), ("tester-over-cross", { tester(state([]), over: "cross") }), ("tester-click-r2", { tester(state([]), press: "R2") }),
             ("tester-pressed", { tester(state(["cross", "up", "L1", "touchpad"], l: (-0.8, 0.6), r: (0.9, -0.2), pull: (0.4, 1))) }),
-            ("tester-small", { tester(nil, small) }), ("tester-large", { tester(state(["triangle"]), large) }),
+            ("tester-small", { tester(nil, small, chain: Chain.demoFixable) }), ("tester-large", { tester(state(["triangle"]), large) }),
             ("map-stardew", { map(.stardew, nil) }), ("map-over-square", { map(.stardew, state([]), over: "square") }),
             ("map-pressed", { map(.undertale, state(["cross", "left"], r: (0.9, 0))) }),
-            ("map-factorio-chord", { map(.factorio, state([]), chord: 18) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
-            ("map-small", { map(.factorio, nil, small) }),
+            ("map-factorio-chord", { map(.factorio, state([]), chord: 16) }), ("map-factorio-over-r2", { map(.factorio, nil, large, over: "R2") }),
+            ("map-small", { map(.factorio, nil, small) }), ("map-factorio", { map(.factorio, nil, NSSize(width: 720, height: 535)) }),
             ("guide", { ground(GuideWindow.scrollView(), NSSize(width: 640, height: 580), keep: nil) }),
+            ("guide-jump", {
+                let guide = GuideScroll()
+                return ground(guide, NSSize(width: 640, height: 580), keep: nil) { guide.go(to: 3) }
+            }),
             ("guide-end", {
                 let guide = GuideWindow.scrollView()
                 return ground(guide, NSSize(width: 640, height: 580), keep: nil) { guide.documentView?.scroll(NSPoint(x: 0, y: 1e5)) }

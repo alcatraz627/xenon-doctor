@@ -1,10 +1,11 @@
 import AppKit
 import ClaudeMacKit
+import Combine
 import GameController
 import SwiftUI
 
 /// The menu bar item and what hangs from it. The glyph is a game controller tinted by the
-/// worst link: green all fine, yellow one click fixes it, red needs a person. When
+/// worst link: green all fine, grey not known, yellow a button fixes it, red needs a person. When
 /// something is wrong a two-word hint sits next to it. Hovering shows a small card with
 /// the one thing wrong; clicking opens the panel with every row, its fix button, and the
 /// ways into the window and Settings.
@@ -21,6 +22,7 @@ final class StatusItemController: NSObject {
     }
     private var hoverWork: DispatchWorkItem?
     private var widget: DesktopWidget?
+    private var channelWatch: AnyCancellable?
 
     private var timer: Timer?
     private var busy = false
@@ -46,6 +48,7 @@ final class StatusItemController: NSObject {
         model.onAction = { [weak self] a in self?.perform(a) }
         model.onSettings = { [weak self] in self?.openSettings() }
         model.onCheckNow = { [weak self] in self?.refresh() }
+        PadList.shared.onChange = { [weak self] in self?.refresh() }
         model.onCheckUpdates = { [weak self] in self?.updater.check(force: true) }
         model.onInstallUpdate = { [weak self] in self?.updater.installAvailable() }
         doctor.onRepair = { [weak self] kind in self?.run(kind) }
@@ -78,6 +81,7 @@ final class StatusItemController: NSObject {
         }
         doctor.onVisibilityChange = { [weak self] in self?.schedule() }
         updater.startPolling()
+        channelWatch = Prefs.shared.$channel.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updater.channelChanged() }
         model.lastUpdateCheck = updater.lastCheck
     }
 
@@ -102,13 +106,16 @@ final class StatusItemController: NSObject {
     }
 
     private var reading = false
+    /// Asked for while a read was running, which may have started from what has since changed.
+    private var readAgain = false
 
     /// Reads the chain once. The first read streams each row in as its probe answers;
     /// later reads keep the rows on screen and only show "Checking" if they run past
     /// half a second, because a quicker wait needs no sign at all.
     func refresh() {
-        guard !busy, !reading else { return }
-        reading = true
+        guard !busy else { return }
+        guard !reading else { readAgain = true; return }
+        (reading, readAgain) = (true, false)
         let firstLoad = model.snapshot == nil
         let slow = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -130,6 +137,7 @@ final class StatusItemController: NSObject {
                 self.reading = false
                 self.model.checking = false
                 self.apply(snap)
+                if self.readAgain { self.refresh() }
             }
         }
     }
@@ -158,7 +166,7 @@ final class StatusItemController: NSObject {
             .withSymbolConfiguration(cfg)
         image?.isTemplate = false
         button.image = image
-        if let worst = snap?.worst {
+        if let worst = snap?.worst, worst.severity > .unknown {
             button.title = " " + worst.shortHint
             button.imagePosition = .imageLeading
             button.font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -168,7 +176,7 @@ final class StatusItemController: NSObject {
         }
         // The hover card replaces the tooltip; the spoken name carries the state.
         button.toolTip = nil
-        button.setAccessibilityValue(snap.map { $0.severity.word } ?? "checking")
+        button.setAccessibilityValue(snap.map { $0.headline } ?? "checking")
     }
 
     // MARK: hover card
@@ -248,6 +256,7 @@ final class StatusItemController: NSObject {
 
     private func run(_ kind: RepairKind) {
         guard !busy else { return }
+        if kind == .addPad { closePanel(); doctor.show(SettingsPage.general); schedule(); return }
         busy = true
         model.busy = kind
         redrawWindow()
@@ -269,7 +278,9 @@ final class StatusItemController: NSObject {
         switch a {
         case .open: doctor.show(.status)
         case .tester: doctor.show(.tester)
-        case .map: doctor.show(.map)
+        case .map:
+            // The game that is up is the one whose buttons are being looked for.
+            if let game = model.snapshot?.menuBar.links.first(where: { $0.link.isGame }).flatMap({ Game.forLink($0.link) }) { doctor.showMap(for: game) } else { doctor.show(.map) }
         case .guide: doctor.show(.guide)
         }
         schedule()

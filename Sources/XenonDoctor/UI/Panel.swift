@@ -41,7 +41,7 @@ struct LinkIcon: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(state.iconColor)
             .frame(width: size + 7)
-            .accessibilityLabel("\(state.link.title), \(state.ok ? "fine" : state.severity.word)")
+            .accessibilityLabel("\(state.link.title), \(state.severity.word)")
     }
 }
 
@@ -86,7 +86,7 @@ struct PanelView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Xenon Doctor").font(.system(size: prefs.size(14), weight: .bold))
                 if let snap {
-                    Text(snap.severity.word)
+                    Text(snap.headline)
                         .font(.system(size: prefs.size(12), weight: .semibold))
                         .foregroundStyle(snap.severity.swiftColor)
                 } else {
@@ -104,7 +104,7 @@ struct PanelView: View {
             .buttonStyle(SoftButton())
             // The panel opens with no control picked; a ring on the gear reads as a selection.
             .focusable(false)
-            .hoverHint("Settings (Cmd-,)", $hint)
+            .hoverHint("Settings  ⌘,", $hint)
             .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
@@ -137,10 +137,10 @@ struct PanelView: View {
     /// A link on its cable. `chain` is the rows shown, and this one is at `i`; one that has
     /// not answered yet keeps its place with a grey bar.
     private func row(_ link: Link, _ i: Int, _ chain: [LinkState?]) -> some View {
-        let lit = over == link, s = chain[i]
+        let lit = over == link, s = chain[i], reached = chain[..<i].allSatisfy { $0?.ok == true }
         return HStack(alignment: .top, spacing: 9) {
             VStack(spacing: 0) {
-                Disc(state: s, link: link, size: disc, lit: lit)
+                Disc(state: s, link: link, size: disc, lit: lit, live: !link.isGame || reached)
                 if i + 1 < chain.count {
                     Cable(flow: .below(i, chain), lit: over.flatMap { o in chain.firstIndex { $0?.link == o } }.map { $0 > i } ?? false,
                           runs: snap?.playing == true ? Double(i) * Runner.pass : nil)
@@ -169,34 +169,16 @@ struct PanelView: View {
 
     private func words(_ s: LinkState) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                Text(s.link.title).font(.system(size: prefs.size(13), weight: .semibold))
-                Text(Charge.without(s.detail)).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(s.link.title).font(.system(size: prefs.size(13), weight: .semibold)).fixedSize()
+                Text(Charge.without(s.detail)).font(.system(size: prefs.size(12))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let c = Charge(detail: s.detail) { BatteryView(charge: c, height: prefs.size(13)) }
             }
             .hoverHint(s.detail, $hint)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(s.ok ? "fine" : s.severity.word)
-            if let r = s.repair {
-                let working = model.busy == r
-                HStack(spacing: 6) {
-                    Button {
-                        model.onRepair(r)
-                    } label: {
-                        Label(r.title, systemImage: r.goesThere ? "arrow.up.right.square" : "wrench.and.screwdriver.fill")
-                            .font(.system(size: prefs.size(12), weight: .semibold))
-                    }
-                    .buttonStyle(FixButton(tint: Color(nsColor: s.severity.color), lit: over == s.link))
-                    .disabled(model.busy != nil)
-                    .hoverHint(r.goesThere ? "Opens where you finish this yourself" : "Fixes this row, then reads every row again", $hint)
-                    if working {
-                        ProgressView().controlSize(.mini)
-                        Text(r.waitNote.map { "Working, \($0)" } ?? "Working")
-                            .font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
-                    }
-                }
-            }
+            .accessibilityValue(s.severity.word)
+            RepairButtons(state: s, busy: model.busy, size: 12, lit: over == s.link, hint: $hint, press: model.onRepair)
             if let h = s.menuHint {
                 Text(h).font(.system(size: prefs.size(11))).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -215,7 +197,7 @@ struct PanelView: View {
             return AnyView(Label("Updating, the app will relaunch", systemImage: "hourglass")
                 .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8))
         case .failed(let why):
-            return AnyView(Text("Update failed: \(why)").font(.system(size: prefs.size(11)))
+            return AnyView(Text(why).font(.system(size: prefs.size(11)))
                 .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8))
         default:
             return nil
@@ -223,24 +205,28 @@ struct PanelView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(Prefs.Action.allCases) { a in
-                Button { model.onAction(a) } label: {
-                    Image(systemName: a.symbol).font(.system(size: 13)).frame(width: 30, height: 24)
-                }
+                Button { model.onAction(a) } label: { place(a.symbol, a.word) }
+                    .buttonStyle(SoftButton())
+                    .hoverHint("\(a.title)  ⌘\(prefs.key(a).uppercased())", $hint)
+                    .accessibilityLabel(a.title)
+            }
+            Spacer(minLength: 0)
+            Button { NSApp.terminate(nil) } label: { place("power", "Quit") }
                 .buttonStyle(SoftButton())
-                .hoverHint("\(a.title) (Cmd-\(prefs.key(a).uppercased()))", $hint)
-                .accessibilityLabel(a.title)
-            }
-            Spacer()
-            Button { NSApp.terminate(nil) } label: {
-                Image(systemName: "power").font(.system(size: 13)).frame(width: 30, height: 24)
-            }
-            .buttonStyle(SoftButton())
-            .hoverHint("Quit Xenon Doctor (Cmd-Q)", $hint)
-            .accessibilityLabel("Quit Xenon Doctor")
+                .hoverHint("Quit Xenon Doctor  ⌘Q", $hint)
+                .accessibilityLabel("Quit Xenon Doctor")
         }
         .padding(.horizontal, 8).padding(.top, 6)
+    }
+
+    private func place(_ symbol: String, _ word: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: prefs.size(13))).frame(height: prefs.size(16))
+            Text(word).font(.system(size: prefs.size(10), weight: .medium)).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: prefs.size(38)).padding(.horizontal, 5).padding(.vertical, 4)
     }
 
     /// The panel's tooltip line. With nothing under the pointer it says when the rows were
@@ -248,7 +234,7 @@ struct PanelView: View {
     private var hintLine: some View {
         Text(hint.isEmpty ? restingHint : hint)
             .font(.system(size: prefs.size(11)))
-            .foregroundStyle(hint.isEmpty ? .tertiary : .secondary)
+            .foregroundStyle(hint.isEmpty ? .secondary : .primary)
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -284,17 +270,21 @@ struct HoverCard: View {
     var body: some View {
         let snap = model.snapshot?.menuBar
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Image(systemName: "gamecontroller.fill")
+            HStack(spacing: 8) {
+                Image(systemName: "gamecontroller.fill").font(.system(size: prefs.size(16)))
                     .foregroundStyle(snap.map { Color(nsColor: $0.severity.color) } ?? .secondary)
-                Text("Xenon Doctor").font(.system(size: prefs.size(12), weight: .bold))
-                if let snap {
-                    Text(snap.severity.word)
-                        .font(.system(size: prefs.size(12), weight: .semibold))
-                        .foregroundStyle(snap.severity.swiftColor)
-                } else {
-                    ProgressView().controlSize(.mini)
-                    Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Xenon Doctor").font(.system(size: prefs.size(12), weight: .bold))
+                    if let snap {
+                        Text(snap.headline)
+                            .font(.system(size: prefs.size(12), weight: .semibold))
+                            .foregroundStyle(snap.severity.swiftColor)
+                    } else {
+                        HStack(spacing: 5) {
+                            ProgressView().controlSize(.mini)
+                            Text("Checking").font(.system(size: prefs.size(12), weight: .semibold)).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
                 if let c = snap?.state(.pad).flatMap({ Charge(detail: $0.detail) }) { BatteryView(charge: c, height: prefs.size(12)) }

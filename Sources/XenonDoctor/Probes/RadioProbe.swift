@@ -42,7 +42,7 @@ struct RadioProbe: Probe {
             RadioProbe.askPermission()
             return LinkState(.radio, ok: false, detail: "waiting for you to allow Bluetooth",
                              hint: "macOS is asking whether Xenon Doctor may use Bluetooth. Click Allow in that dialog; the rows fill in on their own after that.",
-                             brief: "Click Allow in the Bluetooth dialog")
+                             brief: "Click Allow in the Bluetooth dialog", step: "allow Bluetooth")
         }
         if btPowerGet() != 1 {
             return LinkState(.radio, ok: false, detail: "off", repair: .powerOnRadio)

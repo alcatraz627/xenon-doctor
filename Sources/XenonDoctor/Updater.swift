@@ -1,13 +1,13 @@
 import Foundation
 import AppKit
 
-/// Keeps the app current from the GitHub releases of alcatraz627/xenon-doctor. Checks at
-/// launch and every six hours; when a newer tag exists the menu grows one row, and that
+/// Keeps the app current from the GitHub releases of alcatraz627/xenon-doctor. Checks once
+/// a day; when a newer tag exists the menu grows one row, and that
 /// row downloads the zip, swaps the app bundle in place, and relaunches. A file the app
 /// downloads itself carries no quarantine flag, so the new copy opens without the
 /// right-click dance the first install needed.
 final class Updater {
-    struct Release: Equatable {
+    struct Release: Equatable, Codable {
         let tag: String
         let version: String
         let zipURL: URL
@@ -16,7 +16,14 @@ final class Updater {
     enum State: Equatable {
         case idle, checking, upToDate, downloading
         case available(Release)
+        /// A check or an install that did not work, as a line to show.
         case failed(String)
+    }
+
+    /// The last time GitHub answered, and what it had for the channel asked about.
+    struct Answer: Codable {
+        let at: Date, channel: String
+        let newest: Release
     }
 
     static let repo = "alcatraz627/xenon-doctor"
@@ -28,25 +35,42 @@ final class Updater {
         didSet { onChange?() }
     }
     var onChange: (() -> Void)?
-    private var timer: Timer?
-    private static let lastCheckKey = "lastUpdateCheck"
+    private var timer: Timer?, retry: Timer?
+    /// Counts the checks, so an answer that a later check has overtaken is dropped.
+    private var asked = 0
     static let dailyHour = 15
 
-    /// When GitHub was last asked, for the Updates page.
-    private(set) var lastCheck: Date? {
-        get { UserDefaults.standard.object(forKey: Updater.lastCheckKey) as? Date }
-        set { UserDefaults.standard.set(newValue, forKey: Updater.lastCheckKey) }
+    typealias Ask = (URLRequest, @escaping (Data?, URLResponse?, Error?) -> Void) -> Void
+    /// Where the last answer is kept, the channel in force and the way to GitHub. The self-test gives its own.
+    private let load: () -> Data?, save: (Data) -> Void, channel: () -> Prefs.Channel, ask: Ask
+
+    init(load: @escaping () -> Data? = { UserDefaults.standard.data(forKey: "lastUpdateAnswer") },
+         save: @escaping (Data) -> Void = { UserDefaults.standard.set($0, forKey: "lastUpdateAnswer") },
+         channel: @escaping () -> Prefs.Channel = { Prefs.shared.channel },
+         ask: @escaping Ask = { URLSession.shared.dataTask(with: $0, completionHandler: $1).resume() }) {
+        (self.load, self.save, self.channel, self.ask) = (load, save, channel, ask)
     }
 
-    /// One check a day, at three in the afternoon. At launch, only when the last check is
-    /// more than a day old, so a relaunch is never a network call.
+    private var answer: Answer? { load().flatMap { try? JSONDecoder().decode(Answer.self, from: $0) } }
+    /// When GitHub last answered, for the Updates page. A check that failed does not count.
+    var lastCheck: Date? { answer?.at }
+
+    /// One check a day, at three in the afternoon. At launch, only when the last answer is
+    /// nearly a day old or was for the other channel; otherwise that answer still stands.
     func startPolling() {
-        if let last = lastCheck, Date().timeIntervalSince(last) < 20 * 3600 {
-            state = .upToDate
+        if let a = answer, a.channel == channel().rawValue, Date().timeIntervalSince(a.at) < 20 * 3600 {
+            state = Updater.isNewer(a.newest.version, than: Updater.currentVersion) ? .available(a.newest) : .upToDate
         } else {
             check()
         }
         scheduleDaily()
+    }
+
+    /// The other channel was picked: what was on offer is withdrawn and GitHub is asked again.
+    func channelChanged() {
+        guard state != .downloading else { return }   // the install looks at the channel itself
+        state = .idle
+        check()
     }
 
     static func nextDaily(after now: Date = Date()) -> Date {
@@ -74,31 +98,48 @@ final class Updater {
     func check(force: Bool = false, completion: ((State) -> Void)? = nil) {
         if case .downloading = state { completion?(state); return }
         state = .checking
-        lastCheck = Date()
+        asked += 1
+        let mine = asked, channel = channel()
         // Stable asks for the latest full release. Beta reads the recent list, where
         // pre-releases appear too, and takes the newest version in it.
-        let beta = Prefs.shared.channel == .beta
+        let beta = channel == .beta
         let path = beta ? "releases?per_page=15" : "releases/latest"
         var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Updater.repo)/\(path)")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("XenonDoctor/\(Updater.currentVersion)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
-        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+        ask(req) { [weak self] data, response, error in
             let next: State
+            var kept: Data?
             if let error = error {
-                next = .failed(error.localizedDescription)
+                next = .failed("Check failed: \(error.localizedDescription)")
             } else if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                next = .failed("GitHub answered \(http.statusCode)")
+                next = .failed("Check failed: GitHub answered \(http.statusCode)")
             } else if let data = data, let rel = beta ? Updater.newest(inList: data) : Updater.parse(data) {
                 next = Updater.isNewer(rel.version, than: Updater.currentVersion) ? .available(rel) : .upToDate
+                kept = try? JSONEncoder().encode(Answer(at: Date(), channel: channel.rawValue, newest: rel))
             } else {
-                next = .failed("could not read the release list")
+                next = .failed("Check failed: could not read the release list")
             }
             DispatchQueue.main.async {
-                self?.state = next
+                guard let self, self.asked == mine else { completion?(next); return }
+                if let kept { self.save(kept) }
+                self.tryAgainLater(kept == nil)
+                self.state = next
                 completion?(next)
             }
-        }.resume()
+        }
+    }
+
+    /// A failed check is made again in an hour, until one is answered.
+    private func tryAgainLater(_ again: Bool) {
+        retry?.invalidate()
+        retry = nil
+        guard again else { return }
+        let t = Timer(timeInterval: 3600, repeats: false) { [weak self] _ in self?.check() }
+        t.tolerance = 600
+        RunLoop.main.add(t, forMode: .common)
+        retry = t
     }
 
     static func parse(_ data: Data) -> Release? {
@@ -144,14 +185,16 @@ final class Updater {
 
     func installAvailable() {
         guard case .available(let rel) = state else { return }
-        install(rel) { result in
-            if case .success(let target) = result { Updater.relaunch(target) }
+        let wanted = channel()
+        install(rel, still: { [weak self] in self?.channel() == wanted }) { [weak self] result in
+            if case .success(let target) = result { Updater.relaunch(target) } else if self?.channel() != wanted { self?.check() }
         }
     }
 
     /// Downloads the zip, unpacks it beside the target, swaps the bundles, and reports the
     /// new bundle's path. The old bundle is kept in the temp folder until the next reboot.
-    func install(_ rel: Release, completion: @escaping (Result<URL, Error>) -> Void) {
+    /// `still` is asked on the main thread before the swap: false when it is no longer wanted.
+    func install(_ rel: Release, still: @escaping () -> Bool = { true }, completion: @escaping (Result<URL, Error>) -> Void) {
         state = .downloading
         let task = URLSession.shared.downloadTask(with: rel.zipURL) { [weak self] tmp, response, error in
             let result: Result<URL, Error>
@@ -161,6 +204,7 @@ final class Updater {
                 if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                     throw UpdateError.message("download answered \(http.statusCode)")
                 }
+                guard DispatchQueue.main.sync(execute: still) else { throw UpdateError.message("the channel changed") }
                 result = .success(try Updater.swapIn(zipAt: tmp, version: rel.version))
             } catch {
                 result = .failure(error)
@@ -168,7 +212,7 @@ final class Updater {
             DispatchQueue.main.async {
                 switch result {
                 case .success: self?.state = .upToDate
-                case .failure(let e): self?.state = .failed(String(describing: e))
+                case .failure(let e): self?.state = .failed("Update failed: \((e as? UpdateError)?.description ?? e.localizedDescription)")
                 }
                 completion(result)
             }

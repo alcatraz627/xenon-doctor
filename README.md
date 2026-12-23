@@ -5,7 +5,7 @@
 <h1 align="center"><img src=".github/readme/favicon.svg" alt="" width="32" height="32"> Xenon Doctor</h1>
 
 <p align="center">
-  A macOS menu bar app that keeps two Cosmic Byte Stratos Xenon gamepads working with Steam, Stardew Valley, Factorio and Undertale, and repairs a broken link with one click.
+  A macOS menu bar app that keeps two Cosmic Byte Stratos Xenon gamepads working with Steam, Stardew Valley, Factorio and Undertale, and says what to do when a link breaks.
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@ Two Stratos Xenon pads, two MacBooks, one game. The pads worked some evenings an
 
 Xenon Doctor watches the links a play session depends on: the Bluetooth radio, the pad, Steam, and one row per game. Each game row probes the path that game reads the pad through (Stardew through SDL, Factorio through Apple's GameController layer, Undertale through key presses Xenon Doctor makes for it), so a green row means the game can see the pad, not just that macOS can. Each row in its panel is green, yellow with one button, or red with one sentence saying what to press, and every button reads the whole chain again before any row goes green. Its window opens on the same links drawn as one cable, with their full text and buttons, and has a button tester that draws the pad and ticks off each control, a map of what each control does in each game, the guide for this exact pad model, and its settings. A desktop widget shows each pad and its battery. It writes the Steam settings that keep Steam Input out of the games, because letting Steam handle these pads is what produced the keyboard mapping and the freeze, reads the pad's battery from the pad's own report, and updates itself from this repository's releases.
 
-It is built for one household and one pad model, on purpose. The pads are identified by pencil mark and Bluetooth address in a small registry file, so a third pad of the same model is one line, and nothing in it is generic.
+It is built for one household and one pad model, on purpose. The pads are identified by pencil mark and Bluetooth address in a small registry file, which Settings edits, and nothing in it is generic.
 
 ## Quick Start
 

@@ -38,13 +38,13 @@ enum KeyMaps {
         }
     }
 
-    /// Chords that need two or three controls at once; listed under the map.
+    /// Chords that need two or three controls at once; listed under the map. What one
+    /// control does alone is on the map itself.
     static func chords(for game: Game) -> [(String, String)] {
         switch game.link {
         case .factorio:
             return [
-                ("Touchpad", "Zoom in"), ("L2 + Touchpad", "Zoom out"), ("R2 + D-pad up / down", "Zoom in / out"),
-                ("L3", "Technology"), ("L2 + Share", "Technology"), ("R2 + Share", "Logistic networks"),
+                ("L2 + Touchpad", "Zoom out"), ("R2 + D-pad up / down", "Zoom in / out"), ("L2 + Share", "Technology"), ("R2 + Share", "Logistic networks"),
                 ("R2 + Cross", "Place a ghost"), ("L2 + Cross", "Build around obstacles"), ("L2 + R2 + Cross", "Super-forced build"),
                 ("R2 + Square", "Copy entity settings"), ("R2 + Cross on an entity", "Paste entity settings"), ("R2 + Triangle", "Get in or out of a vehicle"),
                 ("R2 + R1", "Shoot the selected target"), ("L2 + R1", "Next weapon"), ("L2 + Triangle", "Spidertron remote"),
@@ -84,7 +84,7 @@ enum KeyMaps {
         "up": "show info, rail layer", "down": "pick up items", "left": "rotate back", "right": "rotate",
         "cross": "build, open, confirm", "square": "mine, use item", "circle": "clear cursor, pipette, close", "triangle": "character screen",
         "L1": "quick panel", "R1": "shoot", "L2": "held: chords below", "R2": "held: alternate action",
-        "options": "menu", "share": "map", "touchpad": "zoom in (with L2: zoom out)",
+        "options": "menu", "share": "map", "touchpad": "zoom in",
     ]
 
     /// The keys Xenon Doctor presses for Undertale.
