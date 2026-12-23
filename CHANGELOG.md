@@ -3,6 +3,15 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## Unreleased
+
+### Fixed
+- With two pads on, each shows its own charge, in the app and in the widget.
+- A pad the Mac has not recognised yet shows as on, and one that has gone goes off at once.
+- A copy started from the build folder and the installed app no longer run side by side.
+- A change to a Steam or Factorio file that is a link is seen on the next read.
+- A press on the menu bar icon just after a press elsewhere opens the panel.
+
 ## 0.8.0 (2026-12-23)
 
 ### Added
