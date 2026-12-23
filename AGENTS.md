@@ -27,6 +27,7 @@ its own self-update from GitHub releases.
 XenonDoctor.app/Contents/MacOS/XenonDoctor --snapshot DIR   # every surface as PNGs
 XenonDoctor.app/Contents/MacOS/XenonDoctor --measure tester 30 --pad   # what a surface costs
 tests/run.sh                                # self-test, snapshots, live launch
+python3 ~/.claude/scripts/suites/suites.py changed   # core, and what your files call for; `breaks` tests the tests (tests/suites.json)
 ./release.sh                                # the zip for a GitHub release
 ```
 

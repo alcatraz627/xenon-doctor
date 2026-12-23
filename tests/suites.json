@@ -1,0 +1,56 @@
+{
+ "suites": [
+  {
+   "name": "checks",
+   "run": "./build.sh >/dev/null && tests/run.sh --no-live",
+   "set": "core",
+   "count": "(\\d+) snapshots",
+   "alone": true,
+   "proves": "the parsers, pad lookup, key maps and updater decide right, and every surface draws in dark and light"
+  },
+  {
+   "name": "live",
+   "run": "./build.sh >/dev/null && tests/run.sh",
+   "set": "full",
+   "alone": true,
+   "proves": "the built app stays up and a second launch hands over to it. Not run while a copy is open"
+  }
+ ],
+ "breaks": [
+  {
+   "name": "0.10 is newer than 0.9",
+   "file": "Sources/XenonDoctor/Updater.swift",
+   "find": "if x != y { return x > y }",
+   "replace": "if x != y { return String(x) > String(y) }",
+   "suite": "checks"
+  },
+  {
+   "name": "a stick at rest presses nothing",
+   "file": "Sources/XenonDoctor/Games/KeyMapper.swift",
+   "find": "edgeOn: Float = 0.4",
+   "replace": "edgeOn: Float = 0.2",
+   "suite": "checks"
+  },
+  {
+   "name": "a stick near the edge does not flicker",
+   "file": "Sources/XenonDoctor/Games/KeyMapper.swift",
+   "find": "edgeOff: Float = 0.3",
+   "replace": "edgeOff: Float = 0.4",
+   "suite": "checks"
+  },
+  {
+   "name": "a game that has exited is not called running",
+   "file": "Sources/XenonDoctor/Probes/GameProbe.swift",
+   "find": "from running list\") { running = false }",
+   "replace": "from running list\") { running = true }",
+   "suite": "checks"
+  },
+  {
+   "name": "Cmd-Q can never be taken for something else",
+   "file": "Sources/XenonDoctor/UI/Prefs.swift",
+   "find": "if reservedKeys.contains(k) {",
+   "replace": "if reservedKeys.contains(k + k) {",
+   "suite": "checks"
+  }
+ ]
+}
