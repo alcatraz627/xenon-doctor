@@ -90,10 +90,15 @@ final class StatusItemController: NSObject {
         let interval = looking ? Self.lookingInterval : Self.idleInterval
         if let t = timer, t.isValid, t.timeInterval == interval { return }
         timer?.invalidate()
-        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.refresh() }
-        t.tolerance = interval * 0.2
+        timer = Self.readTimer(looking: looking) { [weak self] in self?.refresh() }
+    }
+
+    /// The timer behind every read, for the app and for `--measure`.
+    static func readTimer(looking: Bool, _ read: @escaping () -> Void) -> Timer {
+        let t = Timer(timeInterval: looking ? lookingInterval : idleInterval, repeats: true) { _ in read() }
+        t.tolerance = t.timeInterval * 0.2
         RunLoop.main.add(t, forMode: .common)
-        timer = t
+        return t
     }
 
     private var reading = false

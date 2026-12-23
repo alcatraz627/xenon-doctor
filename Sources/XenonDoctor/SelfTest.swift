@@ -136,6 +136,20 @@ enum SelfTest {
         check("block: absent", !PadBlock.blocked(inEnvironmentLine: "/x/Game HOME=/Users/a PATH=/usr/bin"))
         check("block: empty value", !PadBlock.blocked(inEnvironmentLine: "/x/Game SDL_GAMECONTROLLER_IGNORE_DEVICES= PATH=/usr/bin"))
 
+        // The old block is cleared on sight, except in a run that may only look.
+        var hidden = true, healed = 0
+        func blockedStill() -> Bool { GameProbe.stillBlocked({ hidden }, heal: { healed += 1; hidden = false }) }
+        GameProbe.mayHeal = false
+        check("block: a run that only looks changes nothing", blockedStill() && healed == 0)
+        GameProbe.mayHeal = true
+        check("block: cleared on sight", !blockedStill() && healed == 1)
+        check("block: nothing to clear", !blockedStill() && healed == 1)
+
+        // The chain is read rarely once nothing is open, by the app and by `--measure closed`.
+        let paces = [true, false].map { StatusItemController.readTimer(looking: $0) {} }
+        check("reads: rare once closed", paces.map(\.timeInterval) == [5, 60] && paces.allSatisfy { $0.tolerance > 0 })
+        paces.forEach { $0.invalidate() }
+
         // DualShock 4 report block: D-pad hat, face buttons, shoulders, sticks, triggers.
         var raw = [UInt8](repeating: 0, count: 16)
         raw[1] = 255; raw[2] = 0; raw[3] = 128; raw[4] = 128   // left stick right and up, right stick centred

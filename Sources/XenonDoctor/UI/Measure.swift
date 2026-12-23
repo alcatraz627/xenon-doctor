@@ -9,7 +9,7 @@ enum Measure {
     private static var keep: [Any] = []
 
     static func run(_ surface: String, seconds: Double, pad: Bool) {
-        RadioProbe.mayAsk = false
+        (RadioProbe.mayAsk, GameProbe.mayHeal) = (false, false)
         let model = XenonModel()
         if pad { Pads.standIn() }
         let size = NSSize(width: 640, height: 640)
@@ -38,9 +38,8 @@ enum Measure {
         PadProbe.prepare()
         w.orderFrontRegardless()
         (keep.first as? () -> Void)?()
-        if surface == "closed" { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { w.close() } }
 
-        // The same read, at the same pace, as the menu bar item runs while a window is open.
+        // The same read, at the same pace, as the menu bar item runs with a window open or closed.
         func read() {
             DispatchQueue.global(qos: .userInitiated).async {
                 let snap = Chain.standard().snapshot()
@@ -48,8 +47,14 @@ enum Measure {
             }
         }
         read()
-        let reads = Timer(timeInterval: StatusItemController.lookingInterval, repeats: true) { _ in read() }
-        RunLoop.main.add(reads, forMode: .common)
+        let reads = StatusItemController.readTimer(looking: true, read)
+        if surface == "closed" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                w.close()
+                reads.invalidate()
+                _ = StatusItemController.readTimer(looking: false, read)
+            }
+        }
         if pad {
             let start = Date()
             let feed = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in

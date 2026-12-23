@@ -117,14 +117,10 @@ struct GameProbe: Probe {
     private func layerWhileIdle() -> LinkState? {
         switch game.path {
         case .sdl:
-            // Self-heal first; the button is for a block that comes back after clearing.
-            if PadBlock.loginSessionBlocked() {
-                Pin.heal()
-                if PadBlock.loginSessionBlocked() {
-                    return LinkState(link, ok: false, detail: "pad hidden from the game", repair: .clearPadBlock,
-                                     hint: "A setting from an older Xenon Doctor is back in the login session and would blind the game. The button clears it.",
-                                     brief: "Old controller block is back")
-                }
+            if GameProbe.stillBlocked() {
+                return LinkState(link, ok: false, detail: "pad hidden from the game", repair: .clearPadBlock,
+                                 hint: "A setting from an older Xenon Doctor is back in the login session and would blind the game. The button clears it.",
+                                 brief: "Old controller block is back")
             }
         case .gameController:
             if !FactorioConfig.controllerEnabled() {
@@ -141,6 +137,18 @@ struct GameProbe: Probe {
             if !KeyMapper.trusted { return keyMapperNotAllowed(running: false) }
         }
         return nil
+    }
+
+    /// Off with `--no-repairs` and `--measure`, which only look and never change the Mac.
+    static var mayHeal = true
+
+    /// Whether the old block hides the pad. It is cleared on sight; the button is for one
+    /// that comes back, or that this run may not clear.
+    static func stillBlocked(_ blocked: () -> Bool = PadBlock.loginSessionBlocked, heal: () -> Void = Pin.heal) -> Bool {
+        guard blocked() else { return false }
+        guard mayHeal else { return true }
+        heal()
+        return blocked()
     }
 
     private func keyMapperNotAllowed(running: Bool) -> LinkState {

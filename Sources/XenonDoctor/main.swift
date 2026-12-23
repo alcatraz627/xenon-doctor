@@ -21,6 +21,8 @@ func offMain<T>(_ work: @escaping () -> T) -> T {
     return out!
 }
 
+if args.contains("--no-repairs") { GameProbe.mayHeal = false }
+
 switch args.first {
 case "--status":
     // GameController and the HID listener deliver on the main run loop, so the chain
@@ -178,8 +180,9 @@ default:
     if args.contains("--dark") { Prefs.shared.launchOverride = NSAppearance(named: .darkAqua) }
     Prefs.shared.applyLook()
     let delegate = AppDelegate()
-    // --no-repairs skips the launch-time fixes (the Steam launch agent and the Undertale
-    // key mapper), so the app can be opened on a Mac that is not the gaming Mac.
+    // --no-repairs skips the fixes that need no click (the Steam launch agent, the old
+    // controller block and the Undertale key mapper), so the app can be opened on a Mac
+    // that is not the gaming Mac.
     delegate.launchRepairs = !args.contains("--no-repairs")
     if args.first == "--settings" { delegate.openOnLaunch = "settings" }
     if args.first == "--panel" { delegate.openOnLaunch = "panel" }

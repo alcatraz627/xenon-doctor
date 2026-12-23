@@ -34,8 +34,9 @@ python3 ~/.claude/scripts/suites/suites.py changed   # core, and what your files
 A plain launch is not a neutral check on a Mac that is not the gaming Mac: at
 launch `Pin.heal()` removes a LaunchAgent and the
 `SDL_GAMECONTROLLER_IGNORE_DEVICES` launchd setting
-(`Sources/XenonDoctor/Steam/Pin.swift`), and the Undertale key mapper starts.
-Launch with `--no-repairs` to skip both; `tests/run.sh` does.
+(`Sources/XenonDoctor/Steam/Pin.swift`), and the Undertale key mapper starts. The Stardew
+row clears the same setting on every read, `--status` included.
+Launch with `--no-repairs` to skip all of it; `tests/run.sh` does, and `--measure` never repairs.
 
 ## Before calling a change done
 
