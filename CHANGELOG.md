@@ -3,6 +3,13 @@
 Newest first. The version lives in `VERSION`, and each release is on GitHub
 with its zip, which the app's update row installs.
 
+## 0.9.2 (2026-12-25)
+
+### Changed
+- A desktop widget says whose it is: the app's icon in its top right corner, the app's colour behind it, and its
+  name in the last line.
+- The small widget shows the whole of what is wrong, on two lines.
+
 ## 0.9.1 (2026-12-24)
 
 ### Fixed

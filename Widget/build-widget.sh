@@ -13,6 +13,7 @@ W_ID=dev.xenondoctor.menubar.widget
 W_NAME="Xenon Doctor"
 W_VERSION="$(tr -d '[:space:]' < "${ROOT}/VERSION")"
 W_WORK="${ROOT}/.build"
+W_ICON="${ROOT}/Resources/AppIcon.icns"
 W_READS=("/Library/Application Support/XenonDoctor/widget/" "/Library/Application Support/sys-monitor/shared/")
 W_INTENTS=("CheckAgain|Check again")
 W_SOURCES=(

@@ -59,6 +59,19 @@ private struct PadRing: View {
     }
 }
 
+extension WidgetBrand {
+    /// The four button shapes, afloat, as in Settings.
+    static let app = WidgetBrand(name: "Xenon Doctor", tint: Color(red: 0.36, green: 0.42, blue: 0.95)) { c, size in
+        func at(_ x: Double, _ y: Double, _ side: Double) -> CGRect { CGRect(x: size.width - x - side / 2, y: y - side / 2, width: side, height: side) }
+        let line = StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
+        c.stroke(Path(ellipseIn: at(9, 44, 9)), with: .color(.red), style: line)
+        c.stroke(Path(roundedRect: at(28, 45, 8), cornerRadius: 1.5), with: .color(.pink), style: line)
+        let t = at(48, 9, 9), x = at(68, 8, 7)
+        c.stroke(Path { $0.move(to: CGPoint(x: t.midX, y: t.minY)); $0.addLine(to: CGPoint(x: t.maxX, y: t.maxY)); $0.addLine(to: CGPoint(x: t.minX, y: t.maxY)); $0.closeSubpath() }, with: .color(.green), style: line)
+        c.stroke(Path { $0.move(to: x.origin); $0.addLine(to: CGPoint(x: x.maxX, y: x.maxY)); $0.move(to: CGPoint(x: x.maxX, y: x.minY)); $0.addLine(to: CGPoint(x: x.minX, y: x.maxY)) }, with: .color(.blue), style: line)
+    }
+}
+
 struct PadsView: View {
     let family: WidgetFamily
     let entry: PadsEntry
@@ -76,7 +89,7 @@ struct PadsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .widget(of: .app)
     }
 
     private func pad(_ p: PadState.Pad, _ side: CGFloat) -> some View {
@@ -91,9 +104,9 @@ struct PadsView: View {
 
     private func small(_ s: PadState) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 14) { ForEach(s.pads.prefix(2)) { pad($0, 50) } }.frame(maxWidth: .infinity)
+            HStack(spacing: 14) { ForEach(s.pads.prefix(2)) { pad($0, s.trouble == nil ? 50 : 42) } }.frame(maxWidth: .infinity)
             Spacer(minLength: 0)
-            if let t = s.trouble { Text(t).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2) }
+            if let t = s.trouble { Text(t).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
             else { chain(s, 14) }
         }
     }
